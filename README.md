@@ -1,29 +1,66 @@
 # MiniCraft
 
+一个用 **C# 和 OpenGL 4.1** 构建的 Windows 第一人称体素沙盒。从毕业设计起步，现在可以探索程序生成的地形、采集和建造、飞行，以及用火把和灯照亮地下空间。
+
+[新版源码与便携版构建](https://github.com/Kiruen/MiniCraft/tree/codex/modernize) · [操作指南](#游戏操作) · [引擎实现](#引擎实现)
+
+![湖岸的花丛、草地和水面，游戏实机渲染](docs/media/lakeside.png)
+
+## 游戏里能做什么
+
+- 拆取方块并放回世界。收集原木后可以合成木板，双格门可以开关。
+- 从材料库选取石材、砌砖、木板、金属、陶瓷、矿石和织物。建造材料与灯具共有 **58 种**。
+- 徒步或飞行探索按需加载的区块。地图编辑、背包和当前位置保存在 NBT 存档中。
+
+![游戏内全部 58 种材料及灯具的贴图总览](docs/media/material-palette.png)
+
+### 地下照明
+
+火把和琥珀灯的光会逐格衰减，实心方块会阻挡传播。下图是同一间地下石室点灯前后的实机帧缓冲截图。
+
+| 点灯前 | 点亮琥珀灯 |
+| --- | --- |
+| ![未点灯的石室](docs/media/cave-unlit.png) | ![琥珀灯照亮墙面、地板和天花板](docs/media/cave-lantern.png) |
+
 ## Windows 便携版
 
-在源码目录运行 `.\package.ps1` 会生成 `artifacts\portable\MiniCraft`。复制整个目录后，双击其中的 `MiniCraft.exe` 即可进入游戏。运行需要支持 OpenGL 4.1 的显卡驱动和 Windows .NET Framework 4.7.2 或更新版本。
+从新版分支构建。需要 Git、支持 .NET Framework 4.7.2 的 MSBuild 和目标包。
 
-- `assets` 存放配置、纹理和字库。
-- `libraries` 存放游戏依赖库。
-- `saves` 存放地图及其备份，`saves\structures` 存放建筑模板。
+```powershell
+git clone --branch codex/modernize https://github.com/Kiruen/MiniCraft.git
+cd MiniCraft
+.\package.ps1
+```
 
-重新运行打包脚本时，现有地图与建筑模板会保留。用 `-SaveSource <目录>` 可以为新便携目录导入旧版的 `Asset\Map`。运行 `.\test-game.ps1` 可以从另一个工作目录验证便携版的实际渲染和存档读写。
+在 `artifacts\portable\MiniCraft` 中双击 `MiniCraft.exe`，选择「单人游戏」并进入 `map0`。整份文件夹可以移动，`assets`、`libraries` 和 `saves` 随程序一起走。运行需要 Windows .NET Framework 4.7.2 或更新版本，以及支持 OpenGL 4.1 的显卡驱动。
 
-## 介绍
-大四的毕设，用C#+OpenGL4.1从零实现了一个类似Minecraft的沙盒游戏。
-由于时间仓促+从头学的OpenGL，仅仅实现了最基本的部分：<br /> 
-* 摄像机、天空盒、物体的拾取(用来实现交互，如放置/销毁等)、物理引擎(重力、碰撞检测)等<br /> 
-* 可以绘制不同材质的方块（泥土、玻璃、树叶、水、门(具有交互性)）<br /> 
-* 地图整体使用噪声算法随机生成（可以生成平原、岩石层、胡泊、海洋、树林、花丛、村庄等基础地形模块），并且保证整个游戏生命周期内的地图是固定、唯一的（像MC一样使用了随机数种子）<br /> 
-* 采用视锥体剔除、面隐藏、遮挡剔除等手段减少渲染对象的量<br /> 
-* 以区块(32×32×32)为单位组织方块，实现了区块的缓存管理、动态装卸，能够在不影响感观的前提下尽量减少内存占用与渲染量<br /> 
-* 地图可以保存、加载（使用和MC一致的NBT地图格式）<br /> 
-* 内含一个简陋的命令系统（支持例如sethome、tp、复制粘贴模型等命令）<br /> 
+重新打包会保留目标目录中已有的存档。可以用 `-SaveSource <目录>` 向新的便携目录导入旧版 `Asset\Map` 中的存档。
 
-## 效果展示
-![image](https://user-images.githubusercontent.com/21328219/176918156-cbd28696-f5ef-4eef-983a-13cfb5a32bcd.png)
+## 游戏操作
 
-![image](https://user-images.githubusercontent.com/21328219/176920051-135229f3-d02c-45c4-be6c-2418298aa543.png)
+| 按键 | 操作 |
+| --- | --- |
+| `W/A/S/D`、鼠标 | 移动、转向 |
+| `Space`、`Ctrl`、`Shift` | 跳跃、冲刺、潜行 |
+| 双击 `Space` 或按 `F` | 切换飞行。飞行时用 `Space` 上升、`Shift` 下降 |
+| 左键、右键 | 采集、放置或开关门 |
+| 滚轮、`1–0` | 选择快捷栏物品 |
+| `E`、`R` | 打开材料库、将选中的原木合成木板 |
+| `Esc`、`F3` | 暂停并释放光标、切换调试信息 |
 
-![image](https://user-images.githubusercontent.com/21328219/176924629-ea27df80-7ebc-42e1-9685-f70152b162d5.png)
+## 引擎实现
+
+- **地形和流送**：以 `16×16×16` 的区块组织体素，用确定性噪声生成地形，后台分批装载，主线程安排网格重建与光照上传。
+- **渲染**：对普通不透明方块做贪心网格合并，纹理在合并面上保持平铺。区块网格缓存在 GPU 上，植被、水和门等仍走实例化路径。
+- **模拟**：玩家移动采用 120 Hz 固定时间步，DDA 网格遍历用于拾取。便携包可以用 `.\test-game.ps1` 跑实机渲染、灯光、碰撞和存档回归。
+
+<details>
+<summary>毕业设计时期的截图</summary>
+
+![早期版本截图一](https://user-images.githubusercontent.com/21328219/176918156-cbd28696-f5ef-4eef-983a-13cfb5a32bcd.png)
+
+![早期版本截图二](https://user-images.githubusercontent.com/21328219/176920051-135229f3-d02c-45c4-be6c-2418298aa543.png)
+
+![早期版本截图三](https://user-images.githubusercontent.com/21328219/176924629-ea27df80-7ebc-42e1-9685-f70152b162d5.png)
+
+</details>
