@@ -73,6 +73,10 @@ namespace MiniCraft.Core.Game
         }
 
         protected VoxelBase[,,] voxels = new VoxelBase[CHUNK_X_LEN, CHUNK_Y_LEN, CHUNK_Z_LEN];
+        private static readonly ivec3[] neighbourOffsets = {
+            new ivec3(1,0,0), new ivec3(-1,0,0), new ivec3(0,1,0),
+            new ivec3(0,-1,0), new ivec3(0,0,1), new ivec3(0,0,-1)
+        };
         public IEnumerable<VoxelBase> Voxels
         {
             get
@@ -177,7 +181,16 @@ namespace MiniCraft.Core.Game
                 var previous = voxels[ix, iy, iz] ?? VoxelBase.None;
                 voxels[ix, iy, iz] = value;
                 if (!Temporary && previous != (value ?? VoxelBase.None))
+                {
                     Modified = true;
+                    if (RenderBatch != null && RenderBatch.HasSurfaces)
+                        foreach (var delta in neighbourOffsets)
+                        {
+                            var neighbour = this[vec + delta];
+                            if (neighbour != VoxelBase.None)
+                                RenderBatch.Invalidate(neighbour.TypeId);
+                        }
+                }
                 //空气块放入后不会进行任何操作
                 if (value == VoxelBase.None || value == null)
                 {

@@ -19,6 +19,15 @@ namespace MiniCraft.Core.Game
             var upperCell = new ivec3(0, 1, 0);
             var support = AssetManager.GenVoxel(1);
             fixture[baseCell] = support;
+            var adjacent = new ivec3(-1, 0, 0);
+            fixture[adjacent] = AssetManager.GenVoxel(1);
+            var pairSurface = fixture.SurfaceFor(1);
+            Expect(pairSurface.SourceFaces == 10 && pairSurface.Quads == 6, "two joined cubes merge to six quads");
+            Expect(object.ReferenceEquals(pairSurface, fixture.SurfaceFor(1)), "unchanged surface reuses GPU buffers");
+            Input.Interact(new RaycastHit { Obj = fixture[adjacent], Face = Direction3D.Up }, GLMouseButtons.Left);
+            var singleSurface = fixture.SurfaceFor(1);
+            Expect(!object.ReferenceEquals(pairSurface, singleSurface) && singleSurface.SourceFaces == 6 &&
+                singleSurface.Quads == 6, "mining rebuilds the remaining cube with its exposed face");
             fixture[upperCell] = AssetManager.GenVoxel(10);
             fixture.Modified = false;
 

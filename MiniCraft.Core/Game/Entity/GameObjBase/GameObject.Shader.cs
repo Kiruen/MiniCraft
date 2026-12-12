@@ -85,6 +85,24 @@ vec3 terrainLight() {
         + vec3(0.52, 0.45, 0.34) * sun;
 }";
 
+        internal const string SurfaceVertex = @"#version 410 core
+in vec3 inPosition;
+in vec2 inTexCoord;
+uniform mat4 vp;
+out vec3 worldPosition;
+out vec2 uv;
+void main() { worldPosition = inPosition; uv = inTexCoord; gl_Position = vp * vec4(inPosition, 1); }";
+        internal const string SurfaceFragment = @"#version 410 core
+in vec2 uv;
+uniform sampler2D surfaceTexture;
+out vec4 outColor;
+" + TerrainLighting + @"
+void main() {
+    vec2 halfPixel = 0.5 / vec2(textureSize(surfaceTexture, 0));
+    vec2 tile = clamp(fract(uv), halfPixel, 1.0 - halfPixel);
+    outColor = textureGrad(surfaceTexture, tile, dFdx(uv), dFdy(uv));
+    outColor.rgb *= terrainLight();
+}";
         protected static readonly string fragmentCodeWithTex =
             $@"#version 410 core
 

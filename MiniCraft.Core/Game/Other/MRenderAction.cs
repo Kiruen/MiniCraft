@@ -14,6 +14,7 @@ namespace MiniCraft.Core.Game
     {
         private Scene scene;
         internal static int Instances, Draws;
+        internal static int SurfaceQuads, SurfaceFaces;
         internal static double RenderMilliseconds;
         /// <summary>
         /// Render <see cref="IRenderable"/> objects.
@@ -34,6 +35,7 @@ namespace MiniCraft.Core.Game
             Scene scene = this.scene;
             var arg = new MRenderEventArgs(param, scene.Camera);
             Instances = Draws = 0;
+            SurfaceQuads = SurfaceFaces = 0;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             Render(scene.RootNode, arg);
             RenderMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 /

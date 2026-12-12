@@ -29,6 +29,7 @@ namespace MiniCraft.Core.Game
         /// <param name="dest"></param>
         public ChunkBatchNode(Chunk chunk) : base(null)
         {
+            owner = chunk;
             for (int i = 0; i < GROUPS_ARRAY_LENGTH; i++)
             {
                 groupsArray[i] = new Dictionary<int, LinkedList<GameObject>>(16);
@@ -68,7 +69,33 @@ namespace MiniCraft.Core.Game
         private static readonly mat4[] matrices = new mat4[MAX_INSTANCE_COUNT_ONCE];
         private readonly Dictionary<int, List<mat4[]>> staticBatches = new Dictionary<int, List<mat4[]>>();
 
-        internal void Invalidate(int typeId) => staticBatches.Remove(typeId);
+        private readonly Chunk owner;
+        private readonly Dictionary<int, TerrainSurface> surfaces = new Dictionary<int, TerrainSurface>();
+        private readonly HashSet<int> dirty = new HashSet<int>();
+        internal bool HasSurfaces => surfaces.Count != 0;
+        internal TerrainSurface SurfaceFor(int typeId)
+        {
+            if (!surfaces.TryGetValue(typeId, out var surface) || dirty.Remove(typeId))
+            {
+                surface?.Dispose();
+                surface = new TerrainSurface(owner, groupsArray[(int)TransparentMode.Opaque][typeId]);
+                surfaces[typeId] = surface;
+            }
+            return surface;
+        }
+
+        internal void Invalidate(int typeId)
+        {
+            staticBatches.Remove(typeId);
+            if (surfaces.ContainsKey(typeId)) dirty.Add(typeId);
+        }
+
+        internal void ReleaseSurfaces()
+        {
+            foreach (var surface in surfaces.Values) surface.Dispose();
+            surfaces.Clear();
+            dirty.Clear();
+        }
 
         private void RenderGroups(Dictionary<int, LinkedList<GameObject>> group, MRenderEventArgs arg)
         {
@@ -76,6 +103,11 @@ namespace MiniCraft.Core.Game
             {
                 var material = objects.First?.Value;
                 if (material == null) continue;
+                if (material.GetType() == typeof(Block) || material is SandBlock)
+                {
+                    SurfaceFor(material.TypeId).Draw(arg, material.TypeId);
+                    continue;
+                }
                 bool cacheable = material is Block && material.TransparentMode == TransparentMode.Opaque;
                 List<mat4[]> cached = null;
                 if (cacheable && staticBatches.TryGetValue(material.TypeId, out cached))

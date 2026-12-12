@@ -110,6 +110,7 @@
     <Compile Include="Game\Event\Evnets.Args.cs" />
     <Compile Include="Game\Item\Item.cs" />
     <Compile Include="Game\GameplaySmoke.cs" />
+    <Compile Include="Game\UtilityNode\TerrainSurface.cs" />
     <Compile Include="Game\Item\ItemContainer.cs" />
     <Compile Include="Game\Other\IGameRenderable.cs" />
     <Compile Include="Game\Other\MBaseNode\MNodeBase.cs" />

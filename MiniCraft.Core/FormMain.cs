@@ -137,7 +137,14 @@ namespace MiniCraft.Core
                 GL.Instance.ClearColor(clearColor.x, clearColor.y, clearColor.z, clearColor.w);
                 GL.Instance.Clear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT | GL.GL_STENCIL_BUFFER_BIT);
 
+                if (smokeTest && SmokeFrames == 19)
+                {
+                    gpuSample = new Query();
+                    gpuSample.BeginQuery(QueryTarget.TimeElapsed);
+                }
                 list.Act(new ActionParams(Viewport.GetCurrent()));
+                if (gpuSample != null && SmokeFrames == 19)
+                    gpuSample.EndQuery(QueryTarget.TimeElapsed);
             }
             //if (winGLCanvas1.FPS >= 25)
             //    Thread.Sleep(40 - (int)(Time.DeltaTime * 1000));
@@ -151,6 +158,13 @@ namespace MiniCraft.Core
                 if (SmokeFrames == 30)
                 {
                     RenderSample = $"Frame 30: {MRenderAction.Instances} terrain instances, {MRenderAction.Draws} terrain draws, {GameState.visibleVoxelCount} visible voxels. Mean render submission frames 6-30: {sampledMilliseconds / 25:F2} ms";
+                    RenderSample += $". Surface faces {MRenderAction.SurfaceFaces} -> {MRenderAction.SurfaceQuads} quads";
+                    if (gpuSample != null)
+                    {
+                        RenderSample += $". GPU frame 20: {gpuSample.SampleCount()/1000000.0:F2} ms";
+                        gpuSample.Dispose();
+                        gpuSample = null;
+                    }
                     SaveSmokeFrame();
                 }
             }
@@ -162,6 +176,7 @@ namespace MiniCraft.Core
             }
         }
 
+        private Query gpuSample;
         private void SaveSmokeFrame()
         {
             int width = winGLCanvas1.ClientSize.Width;

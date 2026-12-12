@@ -137,6 +137,7 @@ namespace MiniCraft.Core.Game
                     if(this.TransparentMode == TransparentMode.Opaque)
                     {
                         voxel.FaceState[opposites[i]] = false;
+                        chunk.InvalidateRenderBatch(voxel.TypeId);
                         chunk.Modified = true;
                         if (voxel.FaceState.StateValue == 0)
                             voxel.Visible = false;
@@ -159,6 +160,7 @@ namespace MiniCraft.Core.Game
                 if (voxel != None)
                 {
                     voxel.FaceState[opposites[i]] = true;
+                    chunk.InvalidateRenderBatch(voxel.TypeId);
                     voxel.Visible = true;
                     chunk.Modified = true;
                 }

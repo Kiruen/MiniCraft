@@ -104,6 +104,7 @@ namespace MiniCraft.Core
                 {
                     AssetManager.ChunkFileManager.Update(chunk);
                     cached.Remove(pair.Key);
+                    chunk.ReleaseSurfaces();
                     count++;
 
                 }
