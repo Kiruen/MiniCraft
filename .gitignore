@@ -1,0 +1,6 @@
+/artifacts/
+.vs/
+**/bin/
+**/obj/
+*.nbt.bak
+*.nbt.*.tmp

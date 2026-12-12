@@ -8,7 +8,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>MiniCraft.Core</RootNamespace>
     <AssemblyName>MiniCraft.Core</AssemblyName>
-    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <PublishUrl>publish\</PublishUrl>
@@ -32,30 +33,30 @@
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
+    <OutputPath>..\artifacts\game\Debug\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <PlatformTarget>AnyCPU</PlatformTarget>
+    <PlatformTarget>x86</PlatformTarget>
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
+    <OutputPath>..\artifacts\game\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="fNbt, Version=0.6.4.0, Culture=neutral, processorArchitecture=MSIL">
-      <HintPath>..\..\..\CSharpGL\packages\fNbt.0.6.4\lib\net35-client\fNbt.dll</HintPath>
+      <HintPath>..\packages\fNbt.0.6.4\lib\net35-client\fNbt.dll</HintPath>
     </Reference>
     <Reference Include="irrKlang.NET4">
       <HintPath>..\Lib\irrKlang.NET4.dll</HintPath>
     </Reference>
     <Reference Include="Newtonsoft.Json, Version=12.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL">
-      <HintPath>..\..\..\CSharpGL\packages\Newtonsoft.Json.12.0.2\lib\net45\Newtonsoft.Json.dll</HintPath>
+      <HintPath>..\packages\Newtonsoft.Json.12.0.2\lib\net45\Newtonsoft.Json.dll</HintPath>
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
@@ -108,6 +109,7 @@
     <Compile Include="Game\Event\Events.Generator.cs" />
     <Compile Include="Game\Event\Evnets.Args.cs" />
     <Compile Include="Game\Item\Item.cs" />
+    <Compile Include="Game\GameplaySmoke.cs" />
     <Compile Include="Game\Item\ItemContainer.cs" />
     <Compile Include="Game\Other\IGameRenderable.cs" />
     <Compile Include="Game\Other\MBaseNode\MNodeBase.cs" />
@@ -239,31 +241,19 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\CSharpGL\CSharpGL.Windows\CSharpGL.Windows.csproj">
-      <Project>{704921fb-e30a-4c8a-bc73-f343ab2eb690}</Project>
-      <Name>CSharpGL.Windows</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\..\..\CSharpGL\CSharpGL\CSharpGL.csproj">
-      <Project>{a03cffff-433c-4a6e-8bd1-3a60ef9817a5}</Project>
-      <Name>CSharpGL</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\..\..\CSharpGL\Infrastructure\CSharpGL.Models\CSharpGL.Models.csproj">
-      <Project>{3798671c-d1a4-43aa-a4ae-edfef21cad34}</Project>
-      <Name>CSharpGL.Models</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\..\..\CSharpGL\Infrastructure\CSharpGL.TestHelpers\CSharpGL.TestHelpers.csproj">
-      <Project>{2e22168c-14fb-4b53-bc21-2183a4a40955}</Project>
-      <Name>CSharpGL.TestHelpers</Name>
-    </ProjectReference>
+    <Reference Include="CSharpGL.Windows"><HintPath>..\Lib\CSharpGL-legacy\CSharpGL.Windows.dll</HintPath></Reference>
+    <Reference Include="CSharpGL"><HintPath>..\Lib\CSharpGL-legacy\CSharpGL.dll</HintPath></Reference>
+    <Reference Include="CSharpGL.Models"><HintPath>..\Lib\CSharpGL-legacy\CSharpGL.Models.dll</HintPath></Reference>
+
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Game\Entity\Voxel\World\Octree\" />
     <Folder Include="GUI\GLControls\ItemContainerView\" />
   </ItemGroup>
   <ItemGroup>
-    <BootstrapperPackage Include=".NETFramework,Version=v4.6.1">
+    <BootstrapperPackage Include=".NETFramework,Version=v4.7.2">
       <Visible>False</Visible>
-      <ProductName>Microsoft .NET Framework 4.6.1 %28x86 和 x64%29</ProductName>
+      <ProductName>Microsoft .NET Framework 4.7.2 %28x86 和 x64%29</ProductName>
       <Install>true</Install>
     </BootstrapperPackage>
     <BootstrapperPackage Include="Microsoft.Net.Framework.3.5.SP1">

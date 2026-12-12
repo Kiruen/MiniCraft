@@ -62,7 +62,7 @@ namespace MiniCraft.Core.Game
 
             await DefaultWorld.ChunkCache.Update(GameState.CurrChunkIndex);
 
-            DefaultWorld.ChunkCache.Flush();
+
             Children.Add(DefaultWorld);
         }
 
@@ -250,55 +250,7 @@ namespace MiniCraft.Core.Game
             depthFrame.SetDrawBuffer(tex.Id);
         }
 
-        /* 失败的优化
-        private RenderMethod RenderSelf1(MRenderEventArgs arg, bool doRender = true)
-        {
-            //TODO: Frustum CULLING!!!去除看不到的chunk，只对看得到的chunk进行正常渲染(包括半透明处理等)
-            var camera = arg.Camera as Camera;
-            var frustum = camera.ExtractFrustum();
 
-            var toRender = ChunkStream
-                        .Where((c, i) => c.Visible)
-                        .Where(chunk => 
-                        frustum.IsAABBInFrustum(chunk.Wrapper as AABBBox))
-                        .OrderByDescending(c => 
-                        (c.GlobalPosition - camera.position).length())
-                        .ToArray();
-            GameState.chunkInFrustumCount = toRender.Length;
-            var chosing = Chunk.None;
-
-
-            GLState.CullFace.On();
-            var instancingBatch = new InstancingBatchNode(toRender.SelectMany(c => c.theOpaque));
-            instancingBatch.RenderSelf(arg);
-            GLState.CullFace.Off();
-
-            //Random ran = new Random();
-            var blendingBatch = new TransparentBatchNode(toRender.SelectMany(c => c.toBlend)
-                .OrderByDescending(b =>
-                {
-                    return (b.GlobalPosition - camera.position).length();
-                })); //toBlend.Where(b => QueryManager.SampleRendered((uint)b.Id))
-            blendingBatch.RenderSelf(arg);
-
-            //设置当前光标指向的的chunk
-            GameState.chosingChunk = chosing;
-            //渲染选择边框
-            GameState.chosingChunk?.Wrapper.RenderSelf(arg);
-            GameState.chosingObj?.Wrapper.RenderSelf(arg);
-            //画一下体心
-            if(GameState.chosingObj != null)
-            {
-                var voxel = GameState.chosingObj as VoxelBase;
-
-                //GL.Instance.PointSize(8);
-                //new PointSprite(voxel.GlobalPosition).RenderSelf(arg);
-                //voxel?.RenderOtherwhere(new MRenderEventArgs(arg));
-            }
-            GameState.player.Wrapper.RenderSelf(new MRenderEventArgs(arg) { MethodName = RenderStrategy.STD_TEX });
-            return null;
-        }
-        */
         public override RenderMethod RenderSelf(MRenderEventArgs arg, bool doRender = true)
         {
             //TODO: Frustum CULLING!!!去除看不到的chunk，只对看得到的chunk进行正常渲染(包括半透明处理等)
@@ -313,11 +265,12 @@ namespace MiniCraft.Core.Game
             //.ToArray();
             int count = 0;
             var chosing = Chunk.None;
+            var pickRay = new Ray(camera.Position, camera.GetFront(), 128);
             foreach (var chunk in toRender)
             {
                 count++;
                 chunk.RenderSelf(arg);
-                if (PhysicsEngine.IntersectAABB(new Ray(camera.Position, camera.GetFront(), 128),
+                if (PhysicsEngine.IntersectAABB(pickRay,
                     chunk.Physics.Wrapper as AABB))
                 {
                     chosing = chunk;

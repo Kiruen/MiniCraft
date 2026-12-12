@@ -15,9 +15,9 @@ namespace MiniCraft.Core
     {
         public static NBTChunkManager ChunkFileManager;
             
-        public static void LoadMapFile(string mapName)
+        public static void LoadMapFile(string path)
         {
-            ChunkFileManager = new NBTChunkManager(GetNBTFilePath(mapName))
+            ChunkFileManager = new NBTChunkManager(path)
             {
                 generator = GenVoxel
             };

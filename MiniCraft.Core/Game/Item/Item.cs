@@ -9,16 +9,9 @@ namespace MiniCraft.Core.Game
 {
     public class Item
     {
-        //public GameObject BindingObj { get; set; }
-        public int BindingObjId { get; set; }
-        public int Count { get; set; }
+        public int BindingObjId { get; internal set; }
+        public int Count { get; internal set; }
 
-        public VoxelBase Spawn() //WorldNode world vec3 gpos
-        {
-            var obj = AssetManager.GenVoxel(BindingObjId);
-            //world[gpos][gpos] = obj;
-            //obj.OnSettled(new MVoxelEventArgs());
-            return obj;
-        }
+        internal VoxelBase Spawn() => AssetManager.GenVoxel(BindingObjId);
     }
 }

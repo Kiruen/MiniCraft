@@ -10,22 +10,6 @@ namespace MiniCraft.Core.Game
 {
     public abstract partial class VoxelBase : GameObject
     {
-        //private MVoxelEventHandler onPlacedOn;
-        public event MVoxelEventHandler OnPlacedOnEvent;
-        //{
-        //    add { onPlacedOn += value; }
-        //    remove { onPlacedOn -= value; }
-        //}
-        /// <summary>
-        /// 当体素被覆盖上(或连接上)其他体素时将被调用
-        /// </summary>
-        /// <param name="args"></param>
-        public void OnPlacedOn(GameObject sender, MVoxelEventArgs args)
-        {
-            OnPlacedOnEvent?.Invoke(sender, args);
-        }
-
-
         public event MVoxelEventHandler OnSettledEvent;
         /// <summary>
         /// 当体素被放置到实体上时将被调用
@@ -61,52 +45,65 @@ namespace MiniCraft.Core.Game
         {
             OnSettledEvent += VoxelBase_OnSettledEvent;
             OnMouseClickedEvent += VoxelBase_OnMouseClickedEvent;
-            OnPlacedOnEvent += VoxelBase_OnPlacedOnEvent;
             OnDestroyEvent += VoxelBase_OnDestroyEvent;
         }
 
 
-        private void VoxelBase_OnPlacedOnEvent(GameObject sender, MVoxelEventArgs args)
+        private bool IsPlaced => this != None && Chunk != null && !Chunk.Temporary && Chunk[Index] == this;
+
+        private bool CanPlaceAt(vec3 center, Player player)
         {
-            var gpos = GlobalPosition;
-            if (args.Face == Direction3D.Up)
-                gpos += new vec3(0, 1, 0);
-            else if (args.Face == Direction3D.Down)
-                gpos -= new vec3(0, 1, 0);
-            else if (args.Face == Direction3D.Right)
-                gpos += new vec3(1, 0, 0);
-            else if (args.Face == Direction3D.Left)
-                gpos -= new vec3(1, 0, 0);
-            else if (args.Face == Direction3D.Front)
-                gpos += new vec3(0, 0, 1);
-            else if (args.Face == Direction3D.Back)
-                gpos -= new vec3(0, 0, 1);
-            //放到指定栅格中，将设置基本的数据
-            World[gpos][gpos] = args.Voxel;
-            //还将触发被放置事件
-            args.Voxel.OnSettled(null, new MVoxelEventArgs()
-            {
-                //Index = args.Index,
-                //Chunk = args.Chunk,
-            });
+            var target = World[center];
+            if (target.Temporary || target[center] != None)
+                return false;
+
+            var offset = player.GlobalPosition - center;
+            var limit = (player.ModelSize + new vec3(1)) * 0.5f;
+            return Math.Abs(offset.x) >= limit.x ||
+                   Math.Abs(offset.y) >= limit.y ||
+                   Math.Abs(offset.z) >= limit.z;
+        }
+
+        internal bool TryPlaceFromBag(Player player, Direction3D face)
+        {
+            var item = player.Bag.SelectedItem;
+            int direction = (int)face - 1;
+            if (item.Count <= 0 || direction < 0 || direction >= faceCheckSeq.Length ||
+                !IsPlaced || this is Water)
+                return false;
+
+            var center = Utility.ToGlobalPos(Chunk, Index.x, Index.y, Index.z) + faceCheckSeq[direction];
+            if (!CanPlaceAt(center, player) ||
+                (item.BindingObjId == 6 && !CanPlaceAt(center + new vec3(0, 1, 0), player)))
+                return false;
+
+            var block = item.Spawn();
+            World[center][center] = block;
+            block.OnSettled(this, new MVoxelEventArgs { Face = face, Voxel = block });
+            item.Count--;
+            return true;
+        }
+
+        internal bool TryMineToBag(Player player)
+        {
+            if (!IsPlaced || this is Water)
+                return false;
+
+            var chunk = Chunk;
+            var cell = Index;
+            OnDestroy(player, new MVoxelEventArgs());
+            if (chunk[cell] == this)
+                return false;
+            player.Bag.Collect(TypeId);
+            return true;
         }
 
         private void VoxelBase_OnMouseClickedEvent(MMouseEventArgs args)
         {
             if (args.Button == GLMouseButtons.Right)
-            {
-                var block = GameState.player.Bag.SelectedItem.Spawn();
-                OnPlacedOn(block, new MVoxelEventArgs()
-                {
-                    Voxel = block,
-                    Face = GameState.raycastResult.Face
-                });
-            }
-            else
-            {
-                //TODO:销毁事件？鼠标按住的事件？？
-                OnDestroy(null, new MVoxelEventArgs());
-            }
+                TryPlaceFromBag(GameState.player, args.Face);
+            else if (args.Button == GLMouseButtons.Left)
+                TryMineToBag(GameState.player);
         }
 
         protected static vec3[] faceCheckSeq = new[]
@@ -140,6 +137,7 @@ namespace MiniCraft.Core.Game
                     if(this.TransparentMode == TransparentMode.Opaque)
                     {
                         voxel.FaceState[opposites[i]] = false;
+                        chunk.Modified = true;
                         if (voxel.FaceState.StateValue == 0)
                             voxel.Visible = false;
                     }
@@ -162,6 +160,7 @@ namespace MiniCraft.Core.Game
                 {
                     voxel.FaceState[opposites[i]] = true;
                     voxel.Visible = true;
+                    chunk.Modified = true;
                 }
             }
             //注意回收非托管资源。终接器会自动调用

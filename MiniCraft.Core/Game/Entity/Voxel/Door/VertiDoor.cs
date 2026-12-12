@@ -88,23 +88,36 @@ namespace MiniCraft.Core.Game
 
         public override void OnDestroy(GameObject sender, MEventArgs args)
         {
-            foreach (VoxelBase part in Controller.Parts)
+            if (controller == null)
             {
-                //正好不再检测六面方块。
-                part.Chunk?.OnObjDestroy(part, args);
+                base.OnDestroy(sender, args);
+                return;
             }
+            foreach (var part in controller.Parts.OfType<VertiHalfDoor>().ToArray())
+                part.DestroyHalf(sender, args);
         }
 
+        private void DestroyHalf(GameObject sender, MEventArgs args)
+        {
+            if (Chunk != null && Chunk[Index] == this)
+                base.OnDestroy(sender, args);
+        }
+
+        private vec3 OtherHalfPosition =>
+            Utility.ToGlobalPos(Chunk, Index.x, Index.y, Index.z) +
+            new vec3(0, Part == DoorPart.Down ? 1 : -1, 0);
 
         public void OnLinkage(VoxelBase sender, MVoxelEventArgs args)
         {
             //无需考虑面遮掩情况，故直接覆盖
             var world = World; //Chunk.Parent as WorldNode;
             //var other_part_enum = Part == DoorPart.Down ? DoorPart.Up : DoorPart.Down;
-            var gpos = GlobalPosition + new vec3(0, (Part == DoorPart.Down ? 1 : -1), 0);
+            var gpos = OtherHalfPosition;
             var other_part_chunk = world[gpos];
-            if (other_part_chunk?[gpos] is VertiHalfDoor other_part)
+            if (other_part_chunk?[gpos] is VertiHalfDoor other_part && other_part.Part != Part)
             {
+                if (other_part.Controller == null)
+                    other_part.Controller = new VertiDoorController();
                 Controller = other_part.Controller;
             }
             else
@@ -120,13 +133,12 @@ namespace MiniCraft.Core.Game
             //无需考虑面遮掩情况，故直接覆盖
             var world = Chunk.Parent as WorldNode;
             var other_part_enum = Part == DoorPart.Down ? DoorPart.Up : DoorPart.Down;
-            var gpos = GlobalPosition + new vec3(0, (Part == DoorPart.Down ? 1 : -1), 0);
+            var gpos = OtherHalfPosition;
 
             var other_part_chunk = world[gpos];
-            var other_part = other_part_chunk?[gpos] as VertiHalfDoor;
-            if (other_part == null)
+            if (!other_part_chunk.Temporary && other_part_chunk[gpos] == VoxelBase.None)
             {
-                other_part = AssetManager.GenVoxel(other_part_enum == DoorPart.Up ? 5 : 6) as VertiHalfDoor;
+                var other_part = AssetManager.GenVoxel(other_part_enum == DoorPart.Up ? 5 : 6) as VertiHalfDoor;
                 other_part.Part = other_part_enum;
                 other_part_chunk[gpos] = other_part;
                 //放置事件

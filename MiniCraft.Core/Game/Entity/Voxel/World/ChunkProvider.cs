@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,15 +26,19 @@ namespace MiniCraft.Core.Game
     public class NBTChunkManager : IChunkProvider
     {
         //static bool fileLoaded = false;
-        NbtFile myFile;
+        readonly string path;
+        readonly NbtFile myFile;
+        readonly int seed;
         NbtCompound rootTag;
         public Func<int, VoxelBase> generator;
 
         public NBTChunkManager(string fileName)
         {
             myFile = new NbtFile();
-            myFile.LoadFromFile(fileName);
+            path = Path.GetFullPath(fileName);
+            myFile.LoadFromFile(path);
             rootTag = myFile.RootTag;
+            seed = rootTag.Contains("decoration_seed") ? rootTag["decoration_seed"].IntValue : 0;
         }
 
         /// <summary>
@@ -44,7 +49,18 @@ namespace MiniCraft.Core.Game
             var playerDataTag = rootTag["player_data"];
             GameState.player.WorldPosition = vec3.Parse(playerDataTag["position"].StringValue);
             GameState.homePosition = vec3.Parse(playerDataTag["home_position"].StringValue);
-            //GameState.player.Yaw
+            var playerTag = (NbtCompound)playerDataTag;
+            if (playerTag.Contains("inventory"))
+            {
+                var inventory = (NbtCompound)playerTag["inventory"];
+                foreach (var item in GameState.player.Bag.Items)
+                {
+                    var key = item.BindingObjId.ToString();
+                    item.Count = inventory.Contains(key) ? Math.Max(0, inventory[key].IntValue) : 0;
+                }
+            }
+            if (playerTag.Contains("selected_item"))
+                GameState.player.Bag.Select(playerTag["selected_item"].IntValue);
         }
 
         private static string GetChunkTag(ivec3 index)
@@ -99,8 +115,7 @@ namespace MiniCraft.Core.Game
 
         public void Update(Chunk chunk)
         {
-            //不更新空区块和未修改的区块
-            if (chunk.Temporary || !chunk.Visible || !chunk.Modified)
+            if (chunk.Temporary || !chunk.Modified)
                 return;
 
             var tagName = GetChunkTag(chunk.Index);
@@ -134,26 +149,57 @@ namespace MiniCraft.Core.Game
 
         public void Save(IEnumerable<Chunk> data)
         {
+            foreach (var chunk in data)
+                Update(chunk);
+
+            var player = (NbtCompound)rootTag["player_data"];
+            UpdateTag(player, "position", new NbtString(GameState.player.WorldPosition.ToString()));
+            UpdateTag(player, "home_position", new NbtString(GameState.homePosition.ToString()));
+            var bag = GameState.player.Bag;
+            var inventory = new NbtCompound("inventory");
+            foreach (var item in bag.Items)
+                if (item.Count > 0)
+                    inventory.Add(new NbtInt(item.BindingObjId.ToString(), item.Count));
+            UpdateTag(player, "inventory", inventory);
+            UpdateTag(player, "selected_item", new NbtInt(bag.SelectedItem.BindingObjId));
+            UpdateTag(rootTag, "decoration_seed", new NbtInt(seed));
+            WriteAtomically(path, stream => myFile.SaveToStream(stream, NbtCompression.GZip));
+        }
+
+        public static void WriteAtomically(string destination, Action<Stream> write)
+        {
+            string temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                //data.AsParallel().ForAll(c => Update(c));
-                foreach (var chunk in data)
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    Update(chunk);
+                    write(stream);
+                    stream.Flush(true);
                 }
-                UpdateTag(rootTag["player_data"] as NbtCompound, "position",
-                        new NbtString(GameState.player.WorldPosition.ToString()));
-                UpdateTag(rootTag["player_data"] as NbtCompound, "home_position",
-                        new NbtString(GameState.homePosition.ToString()));
-
-                myFile.SaveToFile(myFile.FileName, NbtCompression.GZip);
+                File.Replace(temp, destination, destination + ".bak");
             }
-            catch { }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+
+        public static Random DecorationRandom(int worldSeed, ivec3 index)
+        {
+            unchecked
+            {
+                int hash = worldSeed;
+                hash = (hash * 16777619) ^ index.x;
+                hash = (hash * 16777619) ^ index.y;
+                hash = (hash * 16777619) ^ index.z;
+                return new Random(hash ^ (int)((uint)hash >> 16));
+            }
         }
 
         int worldBottom = -64;
         public Chunk GenChunk(WorldNode world, ivec3 chunkIndex)
         {
+            var random = DecorationRandom(seed, chunkIndex);
             var heightBuffer = new int[CHUNK_X_LEN, CHUNK_Z_LEN];
             heightBuffer.FillArray(-CHUNK_Y_LEN);
             var chunk = new Chunk(chunkIndex, world);
@@ -200,7 +246,7 @@ namespace MiniCraft.Core.Game
                                 var noise2 = Math.Abs(Perlin.PerlinNoise(rx * 0.1f, rz * 0.1f, 0.5F, 4));
                                 if (noise2 > 0.17f)
                                 {
-                                    GenPlant(chunk, rx, ry++, rz);
+                                    GenPlant(chunk, rx, ry++, rz, random);
                                 }
                             }
                         }
@@ -214,13 +260,12 @@ namespace MiniCraft.Core.Game
                 }
             }
             isTopPlantable &= !isEmpty;
-            return isTopPlantable ? DecorateChunk(chunk, heightBuffer) : chunk;
+            return isTopPlantable ? DecorateChunk(chunk, heightBuffer, random) : chunk;
         }
 
-        static Random ran = new Random();
-        public void GenPlant(Chunk chunk, int rx, int ry, int rz)
+        public void GenPlant(Chunk chunk, int rx, int ry, int rz, Random random)
         {
-            var num = ran.Next();
+            var num = random.Next();
             int typeCount = 5;
             if (num % typeCount == 0)
                 AssetManager.GenVoxelAt(chunk, AssetManager.PLANT1, rx, ry, rz);
@@ -246,12 +291,12 @@ namespace MiniCraft.Core.Game
                 return Perlin.PerlinNoise(gpos.x * 0.01f, gpos.z * 0.01f, 2, 4);
         }
 
-        public Chunk DecorateChunk(Chunk chunk, int[,] heightBuffer)
+        public Chunk DecorateChunk(Chunk chunk, int[,] heightBuffer, Random random)
         {
-            ivec2[] array = Utility.GenRandomIVec2s(Utility.GenRandom(1, 8), -8, 8);
-            foreach (var vec in array)
+            int count = random.Next(1, 8);
+            for (int i = 0; i < count; i++)
             {
-                int rx = vec.x, rz = vec.y;
+                int rx = random.Next(-8, 8), rz = random.Next(-8, 8);
                 var index = Utility.RPosToArrayIndex(rx, 0, rz);
                 var ry = heightBuffer[index.x, index.z];
                 if (rx.InRange(-5, 5) && rz.InRange(-5, 5) && ry.InRange(-6, 3))

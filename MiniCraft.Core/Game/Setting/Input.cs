@@ -220,11 +220,7 @@ namespace MiniCraft.Core.Game
             {
                 GetMouseState(enumButton).TryHandle<MouseInputState>((state) =>
                 {
-                    var obj = GameState.ChosingObj;
-                    if (obj != VoxelBase.None)
-                    {
-                        obj.OnMouseClicked(new MMouseEventArgs() { Button = enumButton });
-                    }
+                    Interact(GameState.raycastResult, enumButton);
                 });
             }
             GetMouseState("WHEEL_SCROLL").TryHandle<MouseInputState>((state) =>
@@ -234,12 +230,20 @@ namespace MiniCraft.Core.Game
             });
         }
 
+        internal static void Interact(RaycastHit hit, GLMouseButtons button)
+        {
+            if (hit?.Obj != null && hit.Obj != VoxelBase.None)
+                hit.Obj.OnMouseClicked(new MMouseEventArgs { Button = button, Face = hit.Face });
+        }
+
         public static void TryHandleNumButtons()
         {
             for (int i = 0; i < 10; i++)
             {
-                GetKeyState(GLKeys.D0 + i).TryHandle(state => GameState.player.Bag.SelectedIndex = i);
+                int slot = (i + 9) % 10;
+                GetKeyState(GLKeys.D0 + i).TryHandleOnce(state => GameState.player.Bag.SelectVisibleSlot(slot));
             }
+            GetKeyState(GLKeys.R).TryHandleOnce(state => GameState.player.Bag.CraftSelected());
         }
 
         public static void TryHandleMovingButtons()

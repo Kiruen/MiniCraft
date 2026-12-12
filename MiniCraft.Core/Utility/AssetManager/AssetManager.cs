@@ -12,7 +12,8 @@ namespace MiniCraft.Core
 {
     public static partial class AssetManager
     {
-        public static readonly string GameRootPath = @"..\..\..\"; //Application.StartupPath
+        public static readonly string GameRootPath = Path.GetFullPath(
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
 
         /// <summary>
         /// 获取texture文件夹下的纹理文件路径，需加后缀
@@ -102,7 +103,10 @@ namespace MiniCraft.Core
 
         public static Image GenImageFromFile(string relativePath)
         {
-            return new Bitmap(GetTexturePath(relativePath));
+            string path = GetTexturePath(relativePath);
+            if (!File.Exists(path))
+                throw new FileNotFoundException("Missing texture: " + path, path);
+            return new Bitmap(path);
         }
 
         /// <summary>

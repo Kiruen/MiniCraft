@@ -52,6 +52,7 @@ namespace MiniCraft.Core
                 Register(typeof(LogBlock), 10, "log_oak");
                 Register(typeof(LeafBlock), 11, "leaves_spruce");
                 Register(typeof(Block), 12, "dirt");
+                Register(typeof(Block), 15, "planks_oak");
                 Register(typeof(CrossPlant), 201, "plant1");
                 Register(typeof(CrossPlant), 202, "plant2");
                 Register(typeof(CrossPlant), 203, "plant3");
@@ -105,6 +106,8 @@ namespace MiniCraft.Core
             var voxel = typeId == 0 ? VoxelBase.None : Activator.CreateInstance(GetObjType(typeId)) as VoxelBase;
             //voxel.Texture = GetTexture(@"stone");
             voxel.TypeId = typeId;
+            if (typeId == 6 && voxel is VertiHalfDoor door)
+                door.Part = DoorPart.Down;
             return voxel;
             //else if (typeId == 1)
             //    return new Block();

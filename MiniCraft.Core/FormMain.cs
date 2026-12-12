@@ -91,7 +91,7 @@ namespace MiniCraft.Core
 
         private void BagUIBox_Paint(object sender, PaintEventArgs e)
         {
-            GameState.player?.Bag.Render(e.Graphics, e.ClipRectangle);
+            GameState.player?.Bag.Render(e.Graphics, bagUIBox.ClientRectangle);
         }
 
         private void FormMain_Load(object sender, EventArgs e)
@@ -105,6 +105,21 @@ namespace MiniCraft.Core
         }
 
         bool canRender = false;
+        private bool smokeTest;
+        private string smokeMap;
+        internal int SmokeFrames { get; private set; }
+        internal bool SmokePassed { get; private set; }
+
+        internal void EnableSmokeTest(string mapPath)
+        {
+            smokeTest = true;
+            smokeMap = mapPath;
+            Shown += async (sender, args) =>
+            {
+                button_singlePlayer_Click(sender, args);
+                await StartGameAsync(mapPath);
+            };
+        }
         object drawSyncObj = new object();
         int cmdCount = 0;
         private void winGLCanvas1_OpenGLDraw(object sender, PaintEventArgs e)
@@ -126,6 +141,14 @@ namespace MiniCraft.Core
             //    Thread.Sleep(40 - (int)(Time.DeltaTime * 1000));
 
             Time.MainTimeLinePause();
+            if (smokeTest && GameState.chunkInFrustumCount > 0)
+                SmokeFrames++;
+            if (smokeTest && SmokeFrames >= 30 && !SmokePassed && !GameState.currWorld.ChunkCache.IsLoading)
+            {
+                GameplaySmoke.Verify(smokeMap);
+                SmokePassed = true;
+                BeginInvoke(new Action(Close));
+            }
         }
 
         //void control_MouseUp(object sender, GLMouseEventArgs e)
@@ -143,7 +166,7 @@ namespace MiniCraft.Core
             try
             {
                 int width = winGLCanvas1.Width, height = winGLCanvas1.Height;
-                GameState.scene.Camera.AspectRatio = this.winGLCanvas1.Width / this.winGLCanvas1.Height;
+                GameState.scene.Camera.AspectRatio = (float)width / Math.Max(1, height);
                 var crossHair = GameState.gameContainer.crossHair;
                 if (crossHair != null)
                 {
@@ -152,6 +175,7 @@ namespace MiniCraft.Core
                     crossHair.Location = new GUIPoint((width - crossHair.Width) / 2, (height - crossHair.Height) / 2);
                 }
                 //bagUIBox.Location = new Point((width - bagUIBox.Width) / 2, height - bagUIBox.Height);
+                bagUIBox.Width = Math.Min(433, width);
                 CenterizeControl(bagUIBox, winGLCanvas1, 0.5f, 1);
                 CenterizeControl(panel_mapSelect, winGLCanvas1);
             }
@@ -165,8 +189,24 @@ namespace MiniCraft.Core
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            GameState.OnGameExit();
             base.OnClosing(e);
+            if (e.Cancel || smokeTest || GameState.currWorld == null || AssetManager.ChunkFileManager == null)
+                return;
+            if (GameState.currWorld.ChunkCache.IsLoading)
+            {
+                e.Cancel = true;
+                MessageBox.Show("正在加载区块，请稍后再退出。");
+                return;
+            }
+            try
+            {
+                GameState.OnGameExit();
+            }
+            catch (Exception error)
+            {
+                e.Cancel = true;
+                MessageBox.Show(error.Message, "保存失败，已取消退出", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void winGLCanvas1_MouseMove(object sender, MouseEventArgs e)
@@ -180,8 +220,7 @@ namespace MiniCraft.Core
 
         private void button_saveAndExit_Click(object sender, EventArgs e)
         {
-            GameState.OnGameExit();
-            Application.Exit();
+            Close();
         }
 
         private async void button_startGame_Click(object sender, EventArgs e)
@@ -191,7 +230,12 @@ namespace MiniCraft.Core
                 MessageBox.Show("请选择地图！");
                 return;
             }
-            AssetManager.LoadMapFile(listView_mapSelector.SelectedItems[0].Text);
+            await StartGameAsync(AssetManager.GetNBTFilePath(listView_mapSelector.SelectedItems[0].Text));
+        }
+
+        private async Task StartGameAsync(string mapPath)
+        {
+            AssetManager.LoadMapFile(mapPath);
 
             GameState.InitializePlayer();
             
@@ -232,7 +276,8 @@ namespace MiniCraft.Core
         {
             listView_mapSelector.Items.Clear();
             listView_mapSelector.Items.AddRange(
-                Directory.GetFiles(AssetManager.GetNBTFilePath())
+                Directory.GetFiles(AssetManager.GetNBTFilePath(), "*.nbt")
+            .Where(f => new FileInfo(f).Length > 0)
             .Select(f =>
             {
                 var info = new FileInfo(f);

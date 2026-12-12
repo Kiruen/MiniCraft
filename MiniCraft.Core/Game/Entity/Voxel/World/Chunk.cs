@@ -174,7 +174,10 @@ namespace MiniCraft.Core.Game
                     }
                 }
                 //塞入栅格中
+                var previous = voxels[ix, iy, iz] ?? VoxelBase.None;
                 voxels[ix, iy, iz] = value;
+                if (!Temporary && previous != (value ?? VoxelBase.None))
+                    Modified = true;
                 //空气块放入后不会进行任何操作
                 if (value == VoxelBase.None || value == null)
                 {
@@ -187,7 +190,6 @@ namespace MiniCraft.Core.Game
                 {
                     //TODO:只有当方块可见的时候chunk才可见
                     Visible = true;
-                    Modified = true;
                     //加入到渲染batch中，相当于做一个分类管理，无需渲染时分类。
                     this.RenderBatch.Push(value);
                 }

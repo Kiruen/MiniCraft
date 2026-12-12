@@ -18,11 +18,8 @@ namespace MiniCraft.Core
     {
         private WorldNode bindingWorld;
         private Dictionary<ivec3, Chunk> cached = new Dictionary<ivec3, Chunk>(512);
-        private Dictionary<ivec3, Chunk> buffer = new Dictionary<ivec3, Chunk>(512);
-
-        private object SyncRoot = new object();
-
-        public uint BufferingTaskCount { get; set; } 
+        private int loading;
+        public bool IsLoading => Volatile.Read(ref loading) != 0;
 
         public ChunkCache(WorldNode bindingWorld)
         {
@@ -42,91 +39,52 @@ namespace MiniCraft.Core
             return cached.TryGetValue(index, out chunk);
         }
 
-        public void Flush()
+        public async Task<int> Update(ivec3 centerIndex)
         {
-            lock (SyncRoot)
-            {
-                foreach (var item in buffer)
-                {
-                    Add(item.Key, item.Value);
-                }
-                buffer.Clear();
-            }
-        }
+            if (Interlocked.CompareExchange(ref loading, 1, 0) != 0)
+                return 0;
 
-        public void Buffer(Chunk value)
-        {
-            lock(SyncRoot)
+            try
             {
-                buffer.Add(value.Index, value);
-            }
-        }
-
-        public Task task;
-        CancellationTokenSource tokenSource = new CancellationTokenSource();
-        CancellationToken token;
-
-        public void CancelCurrentTask()
-        {
-            tokenSource.Cancel();
-        }
-
-        public async Task<int> Update(ivec3 centerIndex, bool compelling=false)
-        {
-            //if(task != null && !task.IsCompleted)
-            //{
-            //    this.CancelCurrentTask();
-            //}
-            if (BufferingTaskCount > 0)
-            {
-                this.Flush();
-                if (compelling)
-                {
-                    this.CancelCurrentTask();
-                    tokenSource = new CancellationTokenSource();
-                }
-                else return 0;
-            }
-            token = tokenSource.Token;
-            return await Task.Run(() =>
-            {
-                this.BufferingTaskCount += 1;
+                var known = new HashSet<ivec3>(cached.Keys);
+                var delta = pos - lastPos;
                 var frustum = GameState.MainCamera.ExtractFrustum();
-                int loadCount = 0;
-                for (int i = 1; i <= RENDER_CHUNK_X_RADIUS * 2 + 1; i++)
+                var batch = new List<Chunk>();
+                await Task.Run(() =>
                 {
-                    for (int j = 1; j <= RENDER_CHUNK_Y_RADIUS * 2 + 1; j++)
+                    for (int i = 1; i <= RENDER_CHUNK_X_RADIUS * 2 + 1; i++)
                     {
-                        for (int k = 1; k <= RENDER_CHUNK_Z_RADIUS * 2 + 1; k++)
+                        for (int j = 1; j <= RENDER_CHUNK_Y_RADIUS * 2 + 1; j++)
                         {
-                            //TODO:把pos和lastPos放到参数里
-                            var delta = pos - lastPos;
-                            //centerIndex = GameState.CurrChunkIndex;
-                            //TODO:若玩家在某个方向上有位移，则只生成该方向的区块，反方向的区块不再生成
-                            ivec3 chunkIndex;
-                            chunkIndex.x = centerIndex.x + (delta.x != 0 ? delta.x.ExtractSign() : (i % 2 == 0 ? -1 : 1)) * (i / 2);
-                            chunkIndex.y = centerIndex.y + (delta.y != 0 ? delta.y.ExtractSign() : (j % 2 == 0 ? -1 : 1)) * (j / 2);
-                            chunkIndex.z = centerIndex.z + (delta.z != 0 ? delta.z.ExtractSign() : (k % 2 == 0 ? -1 : 1)) * (k / 2);
-                            //var chunkIndex = new ivec3(x, y, z);
-                            //如果缓存中不存在该位置对应的区块，且这个位置处于玩家视野之内
-                            if (!buffer.ContainsKey(chunkIndex) && !cached.ContainsKey(chunkIndex) &&
-                                //bindingWorld[x, y, z].Temporary == true &&
-                                frustum.IsCubeInFrustum
-                                    (Utility.ChunkIndexToPos(chunkIndex).ToVec4(), new vec3(CHUNK_X_HALF_LEN)))
+                            for (int k = 1; k <= RENDER_CHUNK_Z_RADIUS * 2 + 1; k++)
                             {
-                                loadCount++;
-                                var chunk = ChunkLoader.Load(bindingWorld, chunkIndex);
-                                //chunk.Parent = world;
-                                this.Buffer(chunk);
-                                if (token.IsCancellationRequested)
-                                    goto cancel;
+                                ivec3 chunkIndex;
+                                chunkIndex.x = centerIndex.x + (delta.x != 0 ? delta.x.ExtractSign() : (i % 2 == 0 ? -1 : 1)) * (i / 2);
+                                chunkIndex.y = centerIndex.y + (delta.y != 0 ? delta.y.ExtractSign() : (j % 2 == 0 ? -1 : 1)) * (j / 2);
+                                chunkIndex.z = centerIndex.z + (delta.z != 0 ? delta.z.ExtractSign() : (k % 2 == 0 ? -1 : 1)) * (k / 2);
+                                //var chunkIndex = new ivec3(x, y, z);
+                                //如果缓存中不存在该位置对应的区块，且这个位置处于玩家视野之内
+                                if (known.Add(chunkIndex) &&
+                                    //bindingWorld[x, y, z].Temporary == true &&
+                                    frustum.IsCubeInFrustum
+                                        (Utility.ChunkIndexToPos(chunkIndex).ToVec4(), new vec3(CHUNK_X_HALF_LEN)))
+                                {
+                                    batch.Add(ChunkLoader.Load(bindingWorld, chunkIndex));
+                                }
                             }
                         }
                     }
-                }
-                cancel: this.BufferingTaskCount -= 1;
-                return loadCount;
-            });
+                });
+
+                foreach (var chunk in batch)
+                    if (!cached.ContainsKey(chunk.Index))
+                        Add(chunk.Index, chunk);
+                return batch.Count;
+            }
+            finally
+            {
+                Volatile.Write(ref loading, 0);
+            }
         }
 
         public bool ContainsKey(ivec3 key)
@@ -134,7 +92,7 @@ namespace MiniCraft.Core
             return cached.ContainsKey(key);
         }
 
-        int cleanedCount;
+
         public int Clean(Func<Chunk, bool> selector)
         {
             int count = 0;
@@ -147,15 +105,9 @@ namespace MiniCraft.Core
                     AssetManager.ChunkFileManager.Update(chunk);
                     cached.Remove(pair.Key);
                     count++;
-                    cleanedCount++;
+
                 }
                 //cached[index] = null;
-            }
-            if(cleanedCount >= 512) //count > 32
-            {
-                //Task.Run(() => GC.Collect());
-                GC.Collect();
-                cleanedCount = 0;
             }
             return count;
         }

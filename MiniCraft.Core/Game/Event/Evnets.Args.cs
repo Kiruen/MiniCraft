@@ -38,5 +38,6 @@ namespace MiniCraft.Core.Game
     public class MMouseEventArgs : MEventArgs
     {
         public GLMouseButtons Button { get; set; }
+        public Direction3D Face { get; set; }
     }
 }

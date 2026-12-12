@@ -57,20 +57,7 @@ namespace MiniCraft.Core.Game
         {
             //var arg = new RenderEventArgs(param, scene.Camera);
             var world = GameState.currWorld;
-            var camera = scene.Camera;
-            //GameState.chosingVoxel = chosing as VoxelBase;
-
-            //var oldIndex = Utility.PosToChunkIndex(GameState.manipulater.LastCameraPosition);
-            //var index = Utility.PosToChunkIndex(camera.Position);
-            //GameState.CurrChunkIndex = index;
-
-            //var delta = index - oldIndex;
-            //var delta = GameState.player.WorldPosition - GameState.player.LastWorldPos;
-            //GameState.player.LastWorldPos = GameState.player.WorldPosition;
-
-            //TODO:优化
             ChunkCache.SamplePosition();
-            //world.chunkCache.Flush();
             if (ChunkCache.IsUpdateRequested)
             {
                 int loadCount = await world.ChunkCache.Update(GameState.CurrChunkIndex);
@@ -78,9 +65,7 @@ namespace MiniCraft.Core.Game
                 {
                     //及时清理掉不用的区块，并立即释放内存
                     world.ChunkCache.Clean(c => (c.Index - GameState.CurrChunkIndex).length() > RENDER_CHUNK_X_RADIUS * 2);
-                    world.ChunkCache.Flush();
-                    //及时回收卸载掉的区块数据
-                    //GC.Collect(2);
+
                 }
             }
         }
