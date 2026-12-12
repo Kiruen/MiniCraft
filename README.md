@@ -1,5 +1,15 @@
 # MiniCraft
 
+## Windows 便携版
+
+在源码目录运行 `.\package.ps1` 会生成 `artifacts\portable\MiniCraft`。复制整个目录后，双击其中的 `MiniCraft.exe` 即可进入游戏。运行需要支持 OpenGL 4.1 的显卡驱动和 Windows .NET Framework 4.7.2 或更新版本。
+
+- `assets` 存放配置、纹理和字库。
+- `libraries` 存放游戏依赖库。
+- `saves` 存放地图及其备份，`saves\structures` 存放建筑模板。
+
+重新运行打包脚本时，现有地图与建筑模板会保留。用 `-SaveSource <目录>` 可以为新便携目录导入旧版的 `Asset\Map`。运行 `.\test-game.ps1` 可以从另一个工作目录验证便携版的实际渲染和存档读写。
+
 ## 介绍
 大四的毕设，用C#+OpenGL4.1从零实现了一个类似Minecraft的沙盒游戏。
 由于时间仓促+从头学的OpenGL，仅仅实现了最基本的部分：<br /> 

@@ -56,7 +56,7 @@ namespace MiniCraft.Core.Game
             compoundTag.Add(new NbtByteArray("blocks", blockBuffer));
             NBTChunkManager.UpdateTag(rootTag, tagName, compoundTag);
 
-            myFile.SaveToFile(myFile.FileName, NbtCompression.GZip);
+            NBTChunkManager.WriteAtomically(myFile.FileName, stream => myFile.SaveToStream(stream, NbtCompression.GZip));
         }
 
         public static void SamplePosition(vec3 pos)

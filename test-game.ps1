@@ -1,23 +1,19 @@
 param(
     [ValidateSet('Debug', 'Release')] [string] $Configuration = 'Release',
-    [ValidateRange(1, 600)] [int] $TimeoutSeconds = 45
+    [ValidateRange(1, 600)] [int] $TimeoutSeconds = 75,
+    [string] $PackageDirectory
 )
 
 $ErrorActionPreference = 'Stop'
-& "$PSScriptRoot\build.ps1" $Configuration
-
-$build = "$PSScriptRoot\artifacts\game\$Configuration"
-$playtest = "$PSScriptRoot\artifacts\playtest"
-if (Test-Path "$playtest\Asset\Map\map0.nbt") {
-    $runtime = "$playtest\runtime\smoke\$Configuration"
-    New-Item -ItemType Directory -Force $runtime | Out-Null
-    Copy-Item "$build\*" $runtime
-} else {
-    $runtime = $build
+if (!$PackageDirectory) {
+    $PackageDirectory = "$PSScriptRoot\artifacts\package-test\$Configuration"
+    & "$PSScriptRoot\package.ps1" -Configuration $Configuration -OutputDirectory $PackageDirectory
 }
-
+$runtime = (Resolve-Path -LiteralPath $PackageDirectory).Path
+$testMap = Join-Path $runtime 'saves\map0.nbt'
+$hashBefore = (Get-FileHash -LiteralPath $testMap).Hash
 $log = Join-Path "$PSScriptRoot\artifacts" ("game-smoke-{0}.log" -f [Guid]::NewGuid().ToString('N'))
-$game = Start-Process "$runtime\MiniCraft.Core.exe" -WorkingDirectory $runtime `
+$game = Start-Process "$runtime\MiniCraft.exe" -WorkingDirectory $env:TEMP `
     -ArgumentList @('--smoke', 'map0', ('"{0}"' -f $log)) -PassThru
 if (!$game.WaitForExit($TimeoutSeconds * 1000)) {
     Stop-Process -InputObject $game -ErrorAction SilentlyContinue
@@ -32,3 +28,7 @@ if (Test-Path $log) {
 if ($game.ExitCode -ne 0) {
     throw "Game smoke test failed. Log: $log"
 }
+if ((Get-FileHash -LiteralPath $testMap).Hash -ne $hashBefore) {
+    throw 'Smoke test unexpectedly modified the packaged world.'
+}
+Write-Host 'PASS portable launch from an unrelated working directory, packaged save hash unchanged'

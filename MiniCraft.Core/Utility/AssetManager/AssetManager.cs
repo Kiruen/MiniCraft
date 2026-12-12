@@ -13,8 +13,8 @@ namespace MiniCraft.Core
 {
     public static partial class AssetManager
     {
-        public static readonly string GameRootPath = Path.GetFullPath(
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        public static readonly string GameRootPath = AppDomain.CurrentDomain.BaseDirectory;
+        private static string ResourcesPath => Path.Combine(GameRootPath, "assets");
 
         /// <summary>
         /// 获取texture文件夹下的纹理文件路径，需加后缀
@@ -23,7 +23,7 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static string GetTexturePath(string relativePath="")
         {
-            return Path.Combine(GameRootPath, "Asset", "Texture", relativePath);
+            return Path.Combine(ResourcesPath, "Texture", relativePath);
         }
 
         /// <summary>
@@ -32,7 +32,7 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static string GetMusicPath(string relativePath = "")
         {
-            return Path.Combine(GameRootPath, "Asset", @"Sound\Music", relativePath);
+            return Path.Combine(ResourcesPath, @"Sound\Music", relativePath);
         }
 
         /// <summary>
@@ -41,7 +41,7 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static string GetAudioPath(string relativePath = "")
         {
-            return Path.Combine(GameRootPath, "Asset", @"Sound\Audio", relativePath);
+            return Path.Combine(ResourcesPath, @"Sound\Audio", relativePath);
         }
 
         /// <summary>
@@ -50,7 +50,10 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static string GetNBTFilePath(string fileName = "", string folder="Map")
         {
-            return Path.Combine(GameRootPath, "Asset", $@"{folder}", fileName == "" ? "" : $"{fileName}.nbt");
+            var directory = Path.Combine(GameRootPath, "saves");
+            if (folder == "Compound")
+                directory = Path.Combine(directory, "structures");
+            return Path.Combine(directory, fileName == "" ? "" : $"{fileName}.nbt");
         }
 
         /// <summary>
@@ -59,7 +62,7 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static string GetJSONFilePath(string relativeFileName)
         {
-            return Path.Combine(GameRootPath, "Asset", $@"{relativeFileName}.json");
+            return Path.Combine(ResourcesPath, $"{relativeFileName}.json");
         }
 
         /// <summary>
@@ -69,7 +72,7 @@ namespace MiniCraft.Core
         /// <returns></returns>
         private static string GetGlyphSheetPath(string relativePath = "")
         {
-            return Path.Combine(GameRootPath, "Asset", "Glyph", relativePath);
+            return Path.Combine(ResourcesPath, "Glyph", relativePath);
         }
     }
 

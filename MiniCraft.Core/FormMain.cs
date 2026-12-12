@@ -146,6 +146,7 @@ namespace MiniCraft.Core
         private bool showDebug;
         private bool smokeTest;
         private string smokeMap;
+        private string smokeReport;
         internal int SmokeFrames { get; private set; }
         internal string RenderSample { get; private set; }
         internal string StressSample { get; private set; }
@@ -161,10 +162,11 @@ namespace MiniCraft.Core
         private double unlitBrightness;
         internal bool SmokePassed { get; private set; }
 
-        internal void EnableSmokeTest(string mapPath)
+        internal void EnableSmokeTest(string mapPath, string reportPath)
         {
             smokeTest = true;
             smokeMap = mapPath;
+            smokeReport = reportPath;
             Shown += async (sender, args) =>
             {
                 button_singlePlayer_Click(sender, args);
@@ -312,7 +314,7 @@ namespace MiniCraft.Core
                 try { GL.Instance.ReadPixels(0, 0, width, height, GL.GL_BGRA, GL.GL_UNSIGNED_BYTE, data.Scan0); }
                 finally { image.UnlockBits(data); }
                 image.RotateFlip(RotateFlipType.RotateNoneFlipY);
-                image.Save(Path.ChangeExtension(smokeMap, null) + suffix + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                image.Save(Path.ChangeExtension(smokeReport, null) + suffix + ".png", System.Drawing.Imaging.ImageFormat.Png);
                 double total = 0;
                 for (int y = -3; y <= 3; y++)
                 for (int x = -3; x <= 3; x++)
@@ -499,13 +501,14 @@ namespace MiniCraft.Core
         private void UpdateMapsSelector()
         {
             listView_mapSelector.Items.Clear();
+            Directory.CreateDirectory(AssetManager.GetNBTFilePath());
             listView_mapSelector.Items.AddRange(
                 Directory.GetFiles(AssetManager.GetNBTFilePath(), "*.nbt")
             .Where(f => new FileInfo(f).Length > 0)
             .Select(f =>
             {
                 var info = new FileInfo(f);
-                return new ListViewItem(new[] { info.Name.Replace(info.Extension, ""), $"{info.Length / 1024.0f} kb", info.LastWriteTime.ToString() });
+                return new ListViewItem(new[] { Path.GetFileNameWithoutExtension(info.Name), $"{info.Length / 1024.0f} kb", info.LastWriteTime.ToString() });
             })
             .ToArray());
         }

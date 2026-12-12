@@ -27,9 +27,11 @@ namespace MiniCraft.Core
                 return 2;
 
             var reportPath = Path.GetFullPath(args[2]);
-            var mapCopy = Path.Combine(Path.GetDirectoryName(reportPath), Guid.NewGuid().ToString("N") + ".nbt");
+            var testSaveDirectory = Path.Combine(AssetManager.GetNBTFilePath(), ".smoke");
+            var mapCopy = Path.Combine(testSaveDirectory, Guid.NewGuid().ToString("N") + ".nbt");
             try
             {
+                Directory.CreateDirectory(testSaveDirectory);
                 File.Copy(AssetManager.GetNBTFilePath(args[1]), mapCopy);
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 using (var form = new FormMain())
@@ -41,7 +43,7 @@ namespace MiniCraft.Core
                         File.WriteAllText(args[2], uiError.ToString());
                         Application.ExitThread();
                     };
-                    form.EnableSmokeTest(mapCopy);
+                    form.EnableSmokeTest(mapCopy, reportPath);
                     Application.Run(form);
                     if (uiError != null)
                         return 1;
