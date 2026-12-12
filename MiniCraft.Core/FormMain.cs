@@ -29,7 +29,12 @@ namespace MiniCraft.Core
             this.winGLCanvas1.OpenGLDraw += winGLCanvas1_OpenGLDraw;
             this.winGLCanvas1.AfterRenderingDraw += WinGLCanvas1_AfterRenderingDraw;
             this.winGLCanvas1.Resize += winGLCanvas1_Resize;
-            this.winGLCanvas1.MouseMove += winGLCanvas1_MouseMove;
+            winGLCanvas1.MouseEnter += (sender, args) => UpdatePointerCapture();
+            Activated += (sender, args) => UpdatePointerCapture();
+            Deactivate += (sender, args) => ReleasePointer();
+            LocationChanged += (sender, args) => UpdatePointerCapture();
+            FormClosed += (sender, args) => ReleasePointer();
+            panel_command.Parent = this;
 
             this.bagUIBox.Paint += BagUIBox_Paint;
 
@@ -40,6 +45,8 @@ namespace MiniCraft.Core
 
             compoundForm = new CompoundForm();
             Controls.Add(compoundForm);
+            compoundForm.Hide();
+            compoundForm.VisibleChanged += (sender, args) => UpdatePointerCapture();
 
             //SetFormHotKey();
         }
@@ -49,20 +56,45 @@ namespace MiniCraft.Core
         const int WM_KEYUP = 0x101;
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (msg.Msg == WM_KEYDOWN)
+            if (msg.Msg == WM_KEYDOWN && canRender)
             {
+                if ((msg.LParam.ToInt64() & (1L << 30)) != 0 &&
+                    (keyData == Keys.Escape || (!cmd_Text.Visible &&
+                    (keyData == Keys.E || keyData == Keys.K || keyData == Keys.T || keyData == Keys.Oem2))))
+                    return true;
                 if (keyData == Keys.Escape)
                 {
-                    //GameState.manipulater.Clip = new Rectangle(Location, Size);
-                    SwitchPausePanel();
+                    if (cmd_Text.Visible) SwitchCommandLine();
+                    else if (compoundForm.Visible) compoundForm.Switch();
+                    else SwitchPausePanel();
+                    return true;
                 }
-                else if (!cmd_Text.Visible && (keyData == Keys.T || keyData == Keys.Oem2))
+                else if (!panel_inGame.Visible && !compoundForm.Visible &&
+                    !cmd_Text.Visible && (keyData == Keys.T || keyData == Keys.Oem2))
                 {
                     SwitchCommandLine();
+                    return true;
                 }
-                else if (!cmd_Text.Visible && keyData == Keys.K)
+                else if (!panel_inGame.Visible && !cmd_Text.Visible && keyData == Keys.K)
                 {
                     compoundForm.Switch();
+                    return true;
+                }
+                else if (keyData == Keys.E && !cmd_Text.Visible && !panel_inGame.Visible && !compoundForm.Visible)
+                {
+                    catalogOpen = true;
+                    UpdatePointerCapture();
+                    try
+                    {
+                        using (var catalog = new BuildingCatalogForm(GameState.player.Bag))
+                            catalog.ShowDialog(this);
+                    }
+                    finally
+                    {
+                        catalogOpen = false;
+                        UpdatePointerCapture();
+                    }
+                    return true;
                 }
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -235,7 +267,9 @@ namespace MiniCraft.Core
             if (GameState.currWorld.ChunkCache.IsLoading)
             {
                 e.Cancel = true;
-                MessageBox.Show("正在加载区块，请稍后再退出。");
+                ReleasePointer();
+                MessageBox.Show(this, "正在加载区块，请稍后再退出。");
+                UpdatePointerCapture();
                 return;
             }
             try
@@ -245,17 +279,51 @@ namespace MiniCraft.Core
             catch (Exception error)
             {
                 e.Cancel = true;
-                MessageBox.Show(error.Message, "保存失败，已取消退出", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ReleasePointer();
+                MessageBox.Show(this, error.Message, "保存失败，已取消退出", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                UpdatePointerCapture();
             }
         }
 
-        private void winGLCanvas1_MouseMove(object sender, MouseEventArgs e)
+        private bool pointerCaptured, catalogOpen;
+
+        internal static bool ShouldCapturePointer(bool playing, bool active, bool menuOpen, bool smoke) =>
+            playing && active && !menuOpen && !smoke;
+
+        private void UpdatePointerCapture()
         {
-            //int clipWidth = (int)(Width / 1.1f), clipHeight = (int)(Height / 1.1f);
-            //Cursor.Clip = new Rectangle((Width - clipWidth) / 2, (Height - clipHeight) / 2, clipWidth, clipHeight);
-            Cursor.Clip = new Rectangle(Location, Size);
-            //Cursor.Clip = new Rectangle(Location.X + (Width - clipWidth) / 2, Location.Y + (Height - clipHeight) / 2, Width / 2, Height / 2);
-            Cursor.Hide();
+            bool menuOpen = catalogOpen || panel_inGame.Visible || panel_command.Visible || compoundForm?.Visible == true;
+            var viewport = winGLCanvas1.RectangleToScreen(winGLCanvas1.ClientRectangle);
+            if (!ShouldCapturePointer(canRender, ActiveForm == this && WindowState != FormWindowState.Minimized,
+                    menuOpen, smokeTest) || viewport.Width < 3 || viewport.Height < 3)
+            {
+                ReleasePointer();
+                return;
+            }
+
+            var center = new Point(viewport.Left + viewport.Width / 2, viewport.Top + viewport.Height / 2);
+            if (pointerCaptured && Cursor.Clip == viewport) return;
+            if (!pointerCaptured)
+            {
+                GameState.manipulater.SyncLookAngles();
+                Cursor.Hide();
+                pointerCaptured = true;
+            }
+            Cursor.Clip = viewport;
+            GameState.manipulater.LookCenter = center;
+            Cursor.Position = center;
+            Input.GameplayEnabled = true;
+            winGLCanvas1.Focus();
+        }
+
+        private void ReleasePointer()
+        {
+            if (!pointerCaptured) return;
+            pointerCaptured = false;
+            GameState.manipulater.LookCenter = null;
+            Input.ReleaseGameplay();
+            Cursor.Clip = Rectangle.Empty;
+            Cursor.Show();
         }
 
         private void button_saveAndExit_Click(object sender, EventArgs e)
@@ -295,6 +363,7 @@ namespace MiniCraft.Core
             canRender = true;
             bagUIBox.Visible = true;
             bagUIBox.Parent = winGLCanvas1;
+            UpdatePointerCapture();
             //winGLCanvas1.RenderTrigger = RenderTrigger.TimerBased;
             //MessageBox.Show(GL.Instance.GetString(GL.GL_VERSION));
         }
@@ -310,6 +379,7 @@ namespace MiniCraft.Core
         {
             UpdateCommandLine();
             CenterizeControls();
+            UpdatePointerCapture();
         }
 
         private void UpdateMapsSelector()
@@ -359,15 +429,15 @@ namespace MiniCraft.Core
             {
                 cmd_Text.Clear();
             }
+            UpdatePointerCapture();
         }
 
         private void SwitchPausePanel()
         {
             panel_inGame.Visible = !panel_inGame.Visible;
             if (panel_inGame.Visible)
-                Cursor.Show();
-            else
-                Cursor.Hide();
+                panel_inGame.BringToFront();
+            UpdatePointerCapture();
         }
 
         private void FormMain_KeyUp(object sender, KeyEventArgs e)

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using MiniCraft.Core.Game;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -95,7 +96,9 @@ namespace MiniCraft.Core
             var imgName = Utility.ToTitle($"{subType}.{name}");
             if (!images.TryGetValue(imgName, out image))
             {
-                image = GenImageFromFile($@"{subType}\{name}.png");
+                image = subType == "Entity" && BuildingMaterial.TryFind(name, out var material)
+                    ? material.CreateTexture()
+                    : GenImageFromFile($@"{subType}\{name}.png");
                 images.Add(imgName, image);
             }
             return image;
@@ -118,7 +121,13 @@ namespace MiniCraft.Core
         {
             //string folder = System.Windows.Forms.Application.StartupPath;
             //var bmp = new Bitmap(System.IO.Path.Combine(folder, PathManager.GetTexture(@"cloth.png")));
-            var bmp = new Bitmap(GenImageFromFile(relativePath));
+            Bitmap bmp;
+            if (Path.GetDirectoryName(relativePath) == "Entity" &&
+                BuildingMaterial.TryFind(Path.GetFileNameWithoutExtension(relativePath), out var material))
+                bmp = new Bitmap(GetImage(material.TextureName));
+            else
+                using (var source = GenImageFromFile(relativePath))
+                    bmp = new Bitmap(source);
             //TODO:研究一下mipmap等级为啥不能随便乱改？？改成4就出错了？因为你参数填错位置了！！！
             //TexImageBitmaps
             TexStorageBase storage = new TexImageBitmap(bmp, mipmapLevelCount:mipmapLevel);   //, GL.GL_RGBA, 1, true

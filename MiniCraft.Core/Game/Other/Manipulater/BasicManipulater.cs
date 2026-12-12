@@ -20,7 +20,7 @@ namespace MiniCraft.Core.Game
         private char frontKey;
         private GLEventHandler<GLKeyPressEventArgs> keyPressEvent;
         private GLMouseButtons lastBindingMouseButtons;
-        private ivec2 lastMousePosition;
+        internal Point? LookCenter { get; set; }
         private char leftKey;
         private GLEventHandler<GLMouseEventArgs> mouseDownEvent;
         private bool mouseDownFlag = false;
@@ -307,59 +307,38 @@ namespace MiniCraft.Core.Game
             if ((e.Button & this.lastBindingMouseButtons) != GLMouseButtons.None)
             {
                 this.mouseDownFlag = true;
-                this.lastMousePosition = e.Location;
             }
         }
 
 
         public float roll, pitch;
-        float sensitivity = 0.04f; //2.5
+        private const float Sensitivity = 0.04f;
+
+        internal void SyncLookAngles()
+        {
+            var front = camera.GetFront().normalize();
+            pitch = (float)Math.Atan2(front.z, front.x);
+            roll = (float)Math.Asin(MathExt.Clamp(front.y, -1, 1));
+        }
+
         void IMouseHandler.canvas_MouseMove(object sender, GLMouseEventArgs e)
         {
-            //if (locked) return;
-            //locked = true;
-            if (Clip.Contains(e.X, e.Y))
-            {
-                if (e.X != this.lastMousePosition.x || e.Y != this.lastMousePosition.y)
-                {
-                    float deltaX = (e.X - this.lastMousePosition.x) * sensitivity,
-                        deltaY = (this.lastMousePosition.y - e.Y) * sensitivity;
-                    float deltaPitch = this.HorizontalRotationSpeed * deltaX,
-                         deltaRoll = this.VerticalRotationSpeed * deltaY;
+            if (!LookCenter.HasValue) return;
+            var center = LookCenter.Value;
+            var position = Cursor.Position;
+            if (position == center) return;
 
-                    roll = MathExt.Clamp(roll + deltaRoll,
-                            -MathExt.HalfPI + 0.1f,
-                            MathExt.HalfPI - 0.1f);
-
-                    pitch = (pitch + deltaPitch) % MathExt.TwoPI;
-                    vec3 front;
-                    front.y = (float)Math.Sin(roll);
-                    front.x = (float)Math.Cos(roll) * (float)Math.Cos(pitch);
-                    front.z = (float)Math.Cos(roll) * (float)Math.Sin(pitch);
-
-                    //mat4 rotationMatrix = glm.rotate(deltaRoll, -this.camera.UpVector);
-                    //var front = new vec4(this.camera.GetFront(), 1.0f);
-                    //vec4 front1 = rotationMatrix * front;
-                    //rotationMatrix = glm.rotate(deltaPitch, this.camera.GetRight());
-                    //vec4 front2 = rotationMatrix * front1;
-                    //front2 = front2.normalize();
-                    //this.camera.Target = this.camera.Position + new vec3(front2);
-                    this.camera.Target = this.camera.Position + front.normalize();
-
-                    IGLCanvas canvas = this.canvas;
-                    if (canvas != null && canvas.RenderTrigger == RenderTrigger.Manual)
-                    {
-                        canvas.Repaint();
-                    }
-                    this.lastMousePosition = e.Location;
-                }
-            }
-            else
-            {
-                lastMousePosition = Clip.Center().ToIVec2();
-                Cursor.Position = GameWindow.PointToScreen(lastMousePosition.ToPoint());
-            }
-            //locked = false;
+            pitch = (pitch + (position.X - center.X) * Sensitivity * HorizontalRotationSpeed) % MathExt.TwoPI;
+            roll = MathExt.Clamp(roll + (center.Y - position.Y) * Sensitivity * VerticalRotationSpeed,
+                -MathExt.HalfPI + 0.1f, MathExt.HalfPI - 0.1f);
+            var front = new vec3(
+                (float)(Math.Cos(roll) * Math.Cos(pitch)),
+                (float)Math.Sin(roll),
+                (float)(Math.Cos(roll) * Math.Sin(pitch)));
+            camera.Target = camera.Position + front;
+            Cursor.Position = center;
+            if (canvas.RenderTrigger == RenderTrigger.Manual)
+                canvas.Repaint();
         }
 
 

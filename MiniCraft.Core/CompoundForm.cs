@@ -22,12 +22,7 @@ namespace MiniCraft.Core
         {
             Visible = !Visible;
             if (Visible)
-            {
-                this.BringToFront();
-                Cursor.Show();
-            }
-            else
-                Cursor.Hide();
+                BringToFront();
         }
 
         private void CompoundForm_KeyUp(object sender, KeyEventArgs e)

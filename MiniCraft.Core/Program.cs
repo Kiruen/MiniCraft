@@ -51,7 +51,9 @@ namespace MiniCraft.Core
                     {
                         $"PASS {args[1]}: {form.SmokeFrames} world frames",
                         form.RenderSample,
-                        "PASS gameplay: collect, craft, place, reject invalid placement, doors, save and reload"
+                        "PASS gameplay: collect, craft, place, reject invalid placement, doors, save and reload",
+                        $"PASS {Game.BuildingMaterial.Catalog.Count} catalog materials: textures, GPU meshes, inventory and save",
+                        "PASS pointer capture rules: gameplay, menus, inactive window and smoke mode"
                     });
                 }
                 return 0;

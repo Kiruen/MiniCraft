@@ -49,6 +49,13 @@ namespace MiniCraft.Core.Game
 
         public Item Find(int typeId) => items.Find(item => item.BindingObjId == typeId);
 
+        internal void TakeBuildingStack(BuildingMaterial material)
+        {
+            if (!Select(material.Id)) return;
+            var item = SelectedItem;
+            item.Count = (int)Math.Min(int.MaxValue, (long)item.Count + 32);
+        }
+
         internal void Collect(int typeId)
         {
             var item = Find(typeId == 5 ? 6 : typeId);

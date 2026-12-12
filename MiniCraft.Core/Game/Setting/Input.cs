@@ -87,6 +87,17 @@ namespace MiniCraft.Core.Game
 
     public static class Input
     {
+        internal static bool GameplayEnabled { get; set; }
+
+        internal static void ReleaseGameplay()
+        {
+            GameplayEnabled = false;
+            foreach (var state in keyStates.Values.Concat<InputState>(mouseButtonStates.Values))
+            {
+                state.AutoLocked = state.UserLocked = state.Released = false;
+                state.LastingTimeElapsed = state.PauseRemainingTime = 0;
+            }
+        }
         private static Dictionary<string, GLKeys> keySettings = new Dictionary<string, GLKeys>(128)
         {
             { "LEFT", GLKeys.A },
@@ -94,7 +105,7 @@ namespace MiniCraft.Core.Game
             { "FRONT", GLKeys.W },
             { "UP", GLKeys.Q },
             { "BACK", GLKeys.S },
-            { "DOWN", GLKeys.E },
+            { "DOWN", GLKeys.Z },
             { "JUMP", GLKeys.Space },
             { "FLY", GLKeys.F },
         };
@@ -134,6 +145,7 @@ namespace MiniCraft.Core.Game
 
         public static void MouseWheel(GLMouseEventArgs e)
         {
+            if (!GameplayEnabled) return;
             var state = GetMouseState(GLMouseButtons.Middle);
             state.LastingTimeElapsed += 1;
             //state.Position = e.Location;
@@ -142,6 +154,7 @@ namespace MiniCraft.Core.Game
 
         public static void MouseDown(GLMouseEventArgs e)
         {
+            if (!GameplayEnabled) return;
             var state = GetMouseState(e.Button);
             state.LastingTimeElapsed += 1;
             //state.PauseRemainingTime -= 1;
@@ -152,6 +165,7 @@ namespace MiniCraft.Core.Game
 
         public static void MouseUp(GLMouseEventArgs e)
         {
+            if (!GameplayEnabled) return;
             var state = GetMouseState(e.Button);
             //state.LastingTime -= 1;
             state.Released = true;
@@ -161,6 +175,7 @@ namespace MiniCraft.Core.Game
 
         public static void KeyDown(GLKeyEventArgs e)
         {
+            if (!GameplayEnabled) return;
             var state = GetKeyState(e.KeyCode);
             state.LastingTimeElapsed += 1;
             //state.PauseRemainingTime -= 1;
@@ -168,6 +183,7 @@ namespace MiniCraft.Core.Game
 
         public static void KeyUp(GLKeyEventArgs e)
         {
+            if (!GameplayEnabled) return;
             //keyStates[e.KeyCode].LastingTime = 0;
             GetKeyState(e.KeyCode).Released = true;
         }
@@ -208,6 +224,7 @@ namespace MiniCraft.Core.Game
 
         public static void HanleInputs()
         {
+            if (!GameplayEnabled) return;
             TryHandleMouseButtons();
             TryHandleMovingButtons();
             TryHandleNumButtons();

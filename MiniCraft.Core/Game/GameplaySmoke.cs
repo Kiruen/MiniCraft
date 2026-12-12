@@ -108,6 +108,55 @@ namespace MiniCraft.Core.Game
             Input.Interact(new RaycastHit { Obj = fixture[upperCell], Face = Direction3D.Up }, GLMouseButtons.Left);
             Expect(fixture[baseCell].Visible && fixture[baseCell].FaceState.StateValue != 0,
                 "mining reveals a previously hidden face");
+            VerifyBuildingCatalog(world, fixture, mapPath);
+            Expect(FormMain.ShouldCapturePointer(true, true, false, false), "active gameplay captures the pointer");
+            Expect(!FormMain.ShouldCapturePointer(true, true, true, false) &&
+                !FormMain.ShouldCapturePointer(true, false, false, false) &&
+                !FormMain.ShouldCapturePointer(false, true, false, false) &&
+                !FormMain.ShouldCapturePointer(true, true, false, true), "menus, focus loss and tests release capture");
+        }
+
+        private static void VerifyBuildingCatalog(WorldNode world, Chunk fixture, string mapPath)
+        {
+            var usedIds = new System.Collections.Generic.HashSet<int>();
+            var usedPixels = new System.Collections.Generic.HashSet<int>();
+            var player = GameState.player;
+            int index = 0;
+            foreach (var material in BuildingMaterial.Catalog)
+            {
+                Expect(material.Id <= byte.MaxValue && usedIds.Add(material.Id), "unique byte-sized material ID");
+                var image = (System.Drawing.Bitmap)AssetManager.GetImage(material.TextureName);
+                Expect(image.Width == 32 && image.Height == 32, "generated texture has expected dimensions");
+                int hash = 17;
+                for (int y = 0; y < image.Height; y++)
+                    for (int x = 0; x < image.Width; x++)
+                        hash = unchecked(hash * 31 + image.GetPixel(x, y).ToArgb());
+                Expect(usedPixels.Add(hash), "material texture differs from every other catalog tile");
+                Expect(AssetManager.GetTexture(material.TextureName) != null, "material uploads to OpenGL");
+
+                var cell = new ivec3(index % 8 - 4, 4, index / 8 - 4);
+                fixture[cell] = AssetManager.GenVoxel(material.Id);
+                Expect(fixture.SurfaceFor(material.Id).Quads > 0, "material uses the greedy surface path");
+                player.Bag.TakeBuildingStack(material);
+                Expect(player.Bag.SelectedItem.BindingObjId == material.Id && player.Bag.SelectedItem.Count == 32,
+                    "catalog loads the requested stack into the hotbar");
+                index++;
+            }
+            Expect(usedIds.Count >= 50, "at least 50 new building materials");
+            GameState.OnGameExit();
+            var reader = new NBTChunkManager(mapPath);
+            var restored = reader.Fetch(world, fixture.Index);
+            player.Bag = new ItemContainer();
+            reader.LoadPlayerData();
+            index = 0;
+            foreach (var material in BuildingMaterial.Catalog)
+            {
+                var cell = new ivec3(index % 8 - 4, 4, index / 8 - 4);
+                Expect(restored[cell].TypeId == material.Id && player.Bag.Find(material.Id).Count == 32,
+                    "world and inventory round-trip every new material");
+                index++;
+            }
+            fixture.ReleaseSurfaces();
         }
 
         private static void Expect(bool condition, string message)

@@ -109,6 +109,10 @@
     <Compile Include="Game\Event\Events.Generator.cs" />
     <Compile Include="Game\Event\Evnets.Args.cs" />
     <Compile Include="Game\Item\Item.cs" />
+    <Compile Include="Game\Item\BuildingMaterial.cs" />
+    <Compile Include="BuildingCatalogForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Game\GameplaySmoke.cs" />
     <Compile Include="Game\UtilityNode\TerrainSurface.cs" />
     <Compile Include="Game\Item\ItemContainer.cs" />

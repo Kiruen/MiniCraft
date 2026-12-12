@@ -59,6 +59,12 @@ namespace MiniCraft.Core
                 Register(typeof(CrossPlant), 204, "plant4");
                 Register(typeof(CrossPlant), 205, "plant5");
             }
+            foreach (var material in BuildingMaterial.Catalog)
+            {
+                if (IDToType.ContainsKey(material.Id))
+                    throw new InvalidDataException("Duplicate building block ID " + material.Id);
+                Register(typeof(Block), material.Id, material.TextureName);
+            }
             Register(typeof(AirBlock), 0);
         }
 
