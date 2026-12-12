@@ -65,12 +65,25 @@ uniform mat4 { u_viewMat };
 uniform mat4 { u_modelMat };
 
 out vec2 { u_passTexCoord };
+out vec3 worldPosition;
 
 void main(void) {{
-	gl_Position = projectionMat * viewMat * modelMat * vec4({ u_inPosition }, 1.0);
+    vec4 world = modelMat * vec4({ u_inPosition }, 1.0);
+    worldPosition = world.xyz;
+    gl_Position = projectionMat * viewMat * world;
     { u_passTexCoord } = inTexCoord;
 }}
 ";
+
+        private const string TerrainLighting = @"
+in vec3 worldPosition;
+vec3 terrainLight() {
+    vec3 n = normalize(cross(dFdx(worldPosition), dFdy(worldPosition)));
+    float sky = 0.5 + 0.5 * n.y;
+    float sun = max(dot(n, normalize(vec3(0.45, 0.82, 0.34))), 0.0);
+    return mix(vec3(0.46, 0.43, 0.42), vec3(0.65, 0.71, 0.80), sky)
+        + vec3(0.52, 0.45, 0.34) * sun;
+}";
 
         protected static readonly string fragmentCodeWithTex =
             $@"#version 410 core
@@ -80,12 +93,14 @@ uniform bool wire_frame_mode = false;
 uniform float { u_alpha } = 1;
 
 vec4 frame_color = vec4(0, 0, 0, 1);
+{TerrainLighting}
 in vec2 { u_passTexCoord };
 
 out vec4 outColor;
 
 void main(void) {{
     outColor = texture({ u_texture0 }, { u_passTexCoord });
+    outColor.rgb *= terrainLight();
 }}
 ";
         /*
@@ -101,6 +116,7 @@ void main(void) {{
 uniform sampler2D { u_texture0 };
 uniform vec4 { u_main_color } = vec4(255, 255, 255, 1);
 uniform bool { u_filter_on };
+{TerrainLighting}
 
 in vec2 { u_passTexCoord };
 
@@ -112,7 +128,7 @@ void main(void) {{
     {{
         color = color * { u_main_color }; //(float(color.x) / 128.0)
     }}
-    outColor = color;
+    outColor = vec4(color.rgb * terrainLight(), color.a);
 }}
 ";
 
@@ -126,7 +142,7 @@ in vec2 { u_inTexCoord };
 uniform mat4 { u_projectionMat };
 uniform mat4 { u_viewMat };
 uniform mat4 {u_modelMats}[192];
-
+out vec3 worldPosition;
 
 out vec2 { u_passTexCoord };
 
@@ -134,7 +150,9 @@ out vec2 { u_passTexCoord };
 //out float fog_factor;
 
 void main(void) {{
-	gl_Position = { u_projectionMat } * { u_viewMat } * {u_modelMats}[gl_InstanceID] * vec4({ u_inPosition }, 1.0);
+    vec4 world = {u_modelMats}[gl_InstanceID] * vec4({ u_inPosition }, 1.0);
+    worldPosition = world.xyz;
+    gl_Position = { u_projectionMat } * { u_viewMat } * world;
     { u_passTexCoord } = { u_inTexCoord };
     
 /*
@@ -172,11 +190,13 @@ $@"#version 420 core
 in vec2 { u_passTexCoord };
 uniform sampler2D { u_texture0 };
 uniform vec2 { u_uv_offset };
+{TerrainLighting}
 
 out vec4 outColor;
 
 void main(void) {{
     outColor = texture({ u_texture0 }, { u_passTexCoord } - { u_uv_offset });
+    outColor.rgb *= terrainLight();
 }}
 ";
         //outColor = vec4(texture({ texture0 }, { passTexCoord }).xyz, {alpha});

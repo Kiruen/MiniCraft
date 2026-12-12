@@ -88,7 +88,17 @@ namespace MiniCraft.Core.Game
             Expect(player.Bag.Find(10).Count == 0 && player.Bag.Find(15).Count == 2 &&
                 player.Bag.Find(6).Count == 1 && player.Bag.SelectedItem.BindingObjId == 15,
                 "inventory and selected slot reload from disk");
-            Expect(reloaded.Fetch(world, index)[upperCell].TypeId == 15, "placed block reloads from disk");
+            var restored = reloaded.Fetch(world, index);
+            Expect(restored[upperCell].TypeId == 15, "placed block reloads from disk");
+            fixture[baseCell].FaceState.StateValue = 0;
+            fixture.Modified = true;
+            reloaded.Save(new[] { fixture });
+            restored = new NBTChunkManager(mapPath).Fetch(world, index);
+            Expect(!restored[baseCell].Visible, "buried block stays culled on reload");
+            fixture[baseCell].Visible = false;
+            Input.Interact(new RaycastHit { Obj = fixture[upperCell], Face = Direction3D.Up }, GLMouseButtons.Left);
+            Expect(fixture[baseCell].Visible && fixture[baseCell].FaceState.StateValue != 0,
+                "mining reveals a previously hidden face");
         }
 
         private static void Expect(bool condition, string message)

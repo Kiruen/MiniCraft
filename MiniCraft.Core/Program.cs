@@ -50,6 +50,7 @@ namespace MiniCraft.Core
                     File.WriteAllLines(args[2], new[]
                     {
                         $"PASS {args[1]}: {form.SmokeFrames} world frames",
+                        form.RenderSample,
                         "PASS gameplay: collect, craft, place, reject invalid placement, doors, save and reload"
                     });
                 }

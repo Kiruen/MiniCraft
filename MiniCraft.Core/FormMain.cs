@@ -108,6 +108,8 @@ namespace MiniCraft.Core
         private bool smokeTest;
         private string smokeMap;
         internal int SmokeFrames { get; private set; }
+        internal string RenderSample { get; private set; }
+        private double sampledMilliseconds;
         internal bool SmokePassed { get; private set; }
 
         internal void EnableSmokeTest(string mapPath)
@@ -143,11 +145,34 @@ namespace MiniCraft.Core
             Time.MainTimeLinePause();
             if (smokeTest && GameState.chunkInFrustumCount > 0)
                 SmokeFrames++;
+            if (smokeTest && SmokeFrames >= 6 && SmokeFrames <= 30)
+            {
+                sampledMilliseconds += MRenderAction.RenderMilliseconds;
+                if (SmokeFrames == 30)
+                {
+                    RenderSample = $"Frame 30: {MRenderAction.Instances} terrain instances, {MRenderAction.Draws} terrain draws, {GameState.visibleVoxelCount} visible voxels. Mean render submission frames 6-30: {sampledMilliseconds / 25:F2} ms";
+                    SaveSmokeFrame();
+                }
+            }
             if (smokeTest && SmokeFrames >= 30 && !SmokePassed && !GameState.currWorld.ChunkCache.IsLoading)
             {
                 GameplaySmoke.Verify(smokeMap);
                 SmokePassed = true;
                 BeginInvoke(new Action(Close));
+            }
+        }
+
+        private void SaveSmokeFrame()
+        {
+            int width = winGLCanvas1.ClientSize.Width;
+            int height = winGLCanvas1.ClientSize.Height;
+            using (var image = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                var data = image.LockBits(new Rectangle(0, 0, width, height), System.Drawing.Imaging.ImageLockMode.WriteOnly, image.PixelFormat);
+                try { GL.Instance.ReadPixels(0, 0, width, height, GL.GL_BGRA, GL.GL_UNSIGNED_BYTE, data.Scan0); }
+                finally { image.UnlockBits(data); }
+                image.RotateFlip(RotateFlipType.RotateNoneFlipY);
+                image.Save(Path.ChangeExtension(smokeMap, ".png"), System.Drawing.Imaging.ImageFormat.Png);
             }
         }
 

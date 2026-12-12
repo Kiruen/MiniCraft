@@ -20,7 +20,12 @@ namespace MiniCraft.Core.Game
         public override bool Visible
         {
             get => visible;
-            set => visible = value;
+            set
+            {
+                if (visible == value) return;
+                visible = value;
+                Chunk?.InvalidateRenderBatch(TypeId);
+            }
         }
         //public override bool Visible
         //{

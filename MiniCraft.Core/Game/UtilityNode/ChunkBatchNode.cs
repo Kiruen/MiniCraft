@@ -38,6 +38,7 @@ namespace MiniCraft.Core.Game
         //TODO:注意，严重依赖于TransparentMode，故TransparentMode不能随便修改！只读吧
         public void Push(GameObject obj)
         {
+            Invalidate(obj.TypeId);
             int tmode = (int)obj.TransparentMode;
             //TODO:注意可能会出错
             int objTypeId = obj.TypeId;//AssetManager.GetObjId(obj.GetType());
@@ -53,6 +54,7 @@ namespace MiniCraft.Core.Game
 
         public void Pop(GameObject obj)
         {
+            Invalidate(obj.TypeId);
             int tmode = (int)obj.TransparentMode;
             //TODO:注意可能会出错
             int objTypeId = obj.TypeId; //AssetManager.GetObjId(obj.GetType());
@@ -61,99 +63,70 @@ namespace MiniCraft.Core.Game
                 groups[objTypeId].Remove(obj);
         }
 
-        private unsafe void RenderGroups(Dictionary<int, LinkedList<GameObject>> group, MRenderEventArgs arg)
+        // Shared by sequential terrain draws on the GL thread. Each uniform upload has its exact length.
+        private static readonly mat4[][] batchBuffers = new mat4[MAX_INSTANCE_COUNT_ONCE + 1][];
+        private static readonly mat4[] matrices = new mat4[MAX_INSTANCE_COUNT_ONCE];
+        private readonly Dictionary<int, List<mat4[]>> staticBatches = new Dictionary<int, List<mat4[]>>();
+
+        internal void Invalidate(int typeId) => staticBatches.Remove(typeId);
+
+        private void RenderGroups(Dictionary<int, LinkedList<GameObject>> group, MRenderEventArgs arg)
         {
-            if (group.Count == 0) return;
-
-            //TODO:解决创建组合模型时集合被修改的问题
-            var keys = group.Keys.ToArray();
-            foreach (var theSameTypeId in keys) //group.Keys
+            foreach (var objects in group.Values)
             {
-                var theSameType = group[theSameTypeId];
-                //var modelMatGrp = theSameType
-                //    .Where(o => o.Visible)
-                //    .Select(o => o.GetModelMatrixFromParent())
-                //    .ToArray();
-                //var modelMatGrp = theSameType
-                //                    .AsParallel()
-                //                    .Where(o => o.Visible)
-                //                    .Select(o => o.GetModelMatrixFromParent())
-                //                    .ToArray();
-                //var visibleObjs = theSameType.Where(o => o.Visible);
-                var modelMatGrp = new UnmanagedArray<mat4>(theSameType.Count);
-                mat4* ptr = (mat4*)modelMatGrp.Header;
-
-                var count_use_batch = Copy(theSameType
-                    .Where(o => o.Visible)
-                    .Select(o => o.GetModelMatrixFromParent()), ptr);
-                var batch_count = count_use_batch / MAX_INSTANCE_COUNT_ONCE + 1;
-
-                GameState.visibleVoxelAcc += count_use_batch;
-
-                var modelMats = new mat4[MAX_INSTANCE_COUNT_ONCE];
-                for (int i = 0; i < batch_count; i++, count_use_batch -= MAX_INSTANCE_COUNT_ONCE)
+                var material = objects.First?.Value;
+                if (material == null) continue;
+                bool cacheable = material is Block && material.TransparentMode == TransparentMode.Opaque;
+                List<mat4[]> cached = null;
+                if (cacheable && staticBatches.TryGetValue(material.TypeId, out cached))
                 {
-                    if (theSameType.First == null)
-                        break;
-                    var firstObj = theSameType.First.Value;
-                    //必须先初始化，才能得到计算矩阵的必要数据
-                    //if (!firstObj.IsInitialized) { firstObj.Initialize(); }
-                    //拷贝矩阵到托管数组中
-
-                    if (MAX_INSTANCE_COUNT_ONCE > count_use_batch)
-                    {
-                        Copy(ptr, modelMats, i * MAX_INSTANCE_COUNT_ONCE, count_use_batch);
-                        //Array.Copy(modelMatGrp, i * MAX_INSTANCE_COUNT_ONCE, modelMats, 0, count_use_batch);
-                    }
-                    else
-                    {
-                        Copy(ptr, modelMats, i * MAX_INSTANCE_COUNT_ONCE, MAX_INSTANCE_COUNT_ONCE);
-                        //Array.Copy(modelMatGrp, i * MAX_INSTANCE_COUNT_ONCE, modelMats, 0, MAX_INSTANCE_COUNT_ONCE);
-                    }
-                    //modelMats = modelMatGrp
-                    //.Skip(i * MAX_INSTANCE_COUNT_ONCE)
-                    //.Take(MAX_INSTANCE_COUNT_ONCE)
-                    //.ToArray();
-                    //TODO:确认一下是不是：同一个RenderUnit的不同方法都是针对同一种模型进行渲染，且有固定的cmd调用流程(不同的cmd只为一种渲染策略服务)
-                    arg.Obj = modelMats;
-                    arg.MethodName = RenderStrategy.INSTANCING;
-                    firstObj.RenderSelf(arg);
+                    foreach (var batch in cached)
+                        Draw(material, arg, batch);
+                    continue;
                 }
-                //释放非托管数组
-                modelMatGrp.Dispose();
+                if (cacheable)
+                    staticBatches.Add(material.TypeId, cached = new List<mat4[]>());
+                int count = 0;
+                foreach (var obj in objects)
+                {
+                    if (!obj.Visible) continue;
+                    matrices[count++] = obj.GetModelMatrixFromParent();
+                    if (count == matrices.Length)
+                    {
+                        Submit(material, arg, count, cached);
+                        count = 0;
+                    }
+                }
+                if (count > 0)
+                    Submit(material, arg, count, cached);
             }
         }
 
-        private unsafe static int Copy(IEnumerable<mat4> src, mat4* dest)
+        private static void Submit(GameObject material, MRenderEventArgs arg, int count, List<mat4[]> cached)
         {
-            int count = 0;
-            var temp = dest;
-            foreach (var item in src)
+            var upload = matrices;
+            if (cached != null)
             {
-                *temp = item;
-                temp++;
-                count++;
+                upload = new mat4[count];
+                Array.Copy(matrices, upload, count);
+                cached.Add(upload);
             }
-            return count;
+            else if (count < matrices.Length)
+            {
+                upload = batchBuffers[count] ?? (batchBuffers[count] = new mat4[count]);
+                Array.Copy(matrices, upload, count);
+            }
+            Draw(material, arg, upload);
         }
 
-        /// <summary>
-        /// 从某个指针处开始向目标数组拷贝数据
-        /// </summary>
-        /// <param name="src">源指针</param>
-        /// <param name="dest">目标数组</param>
-        /// <param name="offset">指针基础偏移量</param>
-        /// <param name="length">实际需要拷贝的长度</param>
-        private unsafe static void Copy(mat4* src, mat4[] dest, int offset, int length)
+        private static void Draw(GameObject material, MRenderEventArgs arg, mat4[] upload)
         {
-            for (int i = 0; i < length; i++)
-            {
-                dest[i] = *(src + offset + i);
-            }
-            for (int i = length; i < dest.Length; i++)
-            {
-                dest[i] = *(src + offset + length - 1);
-            }
+            arg.MethodName = RenderStrategy.INSTANCING;
+            arg.Obj = upload;
+            material.RenderSelf(arg);
+            GameState.visibleVoxelAcc += upload.Length;
+            MRenderAction.Draws++;
+            MRenderAction.Instances += upload.Length;
         }
 
 

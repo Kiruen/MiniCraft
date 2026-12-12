@@ -14,6 +14,7 @@ namespace MiniCraft.Core.Game
     {
         //区块批处理对象
         ChunkBatchNode RenderBatch;
+        internal void InvalidateRenderBatch(int typeId) => RenderBatch?.Invalidate(typeId);
         public override RenderMethod RenderSelf(MRenderEventArgs arg, bool doRender = true)
         {
             return RenderBatch.RenderSelf(arg, doRender);

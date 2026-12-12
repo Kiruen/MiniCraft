@@ -13,6 +13,8 @@ namespace MiniCraft.Core.Game
     public class MRenderAction : ActionBase
     {
         private Scene scene;
+        internal static int Instances, Draws;
+        internal static double RenderMilliseconds;
         /// <summary>
         /// Render <see cref="IRenderable"/> objects.
         /// </summary>
@@ -31,7 +33,11 @@ namespace MiniCraft.Core.Game
         {
             Scene scene = this.scene;
             var arg = new MRenderEventArgs(param, scene.Camera);
+            Instances = Draws = 0;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             Render(scene.RootNode, arg);
+            RenderMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 /
+                System.Diagnostics.Stopwatch.Frequency;
             GameState.visibleVoxelCount = GameState.visibleVoxelAcc;
             GameState.visibleVoxelAcc = 0;
         }

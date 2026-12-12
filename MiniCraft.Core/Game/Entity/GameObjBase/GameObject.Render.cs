@@ -82,9 +82,11 @@ namespace MiniCraft.Core.Game
             }
             else if (arg.MethodName == RenderStrategy.INSTANCING)
             {
-                //UseInstancingArray(method, arg.Obj as mat4[]);
+                var instances = (mat4[])arg.Obj;
+                foreach (var vao in method.VertexArrayObjects)
+                    ((DrawElementsInstancedCmd)vao.DrawCommand).InstanceCount = instances.Length;
                 program.SetUniform(u_texture0, Texture);
-                program.SetUniform(u_modelMats, arg.Obj as mat4[]);
+                program.SetUniform(u_modelMats, instances);
             }
             if (doRender) //arg.EnableRendering
                 method.Render();

@@ -92,6 +92,7 @@ namespace MiniCraft.Core.Game
                     if (block != VoxelBase.None)
                     {
                         block.FaceState.StateValue = face_states[i];
+                        block.Visible = (face_states[i] & 63) != 0;
                         chunk[rpos.x, rpos.y, rpos.z] = block;
                         //如果是联动装置，则触发组件连接事件
                         if (block is ILinkable link)
