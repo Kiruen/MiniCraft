@@ -73,6 +73,49 @@ namespace MiniCraft.Core.Game
         }
 
         protected VoxelBase[,,] voxels = new VoxelBase[CHUNK_X_LEN, CHUNK_Y_LEN, CHUNK_Z_LEN];
+        internal readonly HashSet<ivec3> LightSources = new HashSet<ivec3>();
+        internal bool LightingAttached, LightTextureDirty = true;
+        internal uint LightTexture;
+
+        internal void AccumulateCeiling(int[] column)
+        {
+            int bottom = (int)WorldPosition.y - CHUNK_Y_HALF_LEN;
+            for (int z = 0; z < CHUNK_Z_LEN; z++)
+            for (int x = 0; x < CHUNK_X_LEN; x++)
+            {
+                int offset = z * CHUNK_X_LEN + x;
+                for (int y = CHUNK_Y_LEN - 1; y >= 0 && bottom + y > column[offset]; y--)
+                {
+                    var block = voxels[x, y, z];
+                    if (block == null || !VoxelLighting.BlocksLight(block)) continue;
+                    column[offset] = bottom + y;
+                    break;
+                }
+            }
+        }
+
+        // Base terrain is filled before any faces are evaluated.
+        internal void FinalizeGeneratedFaces()
+        {
+            for (int y = 0; y < CHUNK_Y_LEN; y++)
+            for (int z = 0; z < CHUNK_Z_LEN; z++)
+            for (int x = 0; x < CHUNK_X_LEN; x++)
+            {
+                var block = voxels[x, y, z];
+                if (!(block is Block) || !VoxelLighting.BlocksLight(block)) continue;
+                int mask = 0;
+                if (z == CHUNK_Z_LEN - 1 || !Occludes(voxels[x, y, z + 1])) mask |= 1;
+                if (x == CHUNK_X_LEN - 1 || !Occludes(voxels[x + 1, y, z])) mask |= 2;
+                if (y == CHUNK_Y_LEN - 1 || !Occludes(voxels[x, y + 1, z])) mask |= 4;
+                if (z == 0 || !Occludes(voxels[x, y, z - 1])) mask |= 8;
+                if (x == 0 || !Occludes(voxels[x - 1, y, z])) mask |= 16;
+                if (y == 0 || !Occludes(voxels[x, y - 1, z])) mask |= 32;
+                block.FaceState.StateValue = (byte)mask;
+                block.Visible = mask != 0;
+            }
+        }
+
+        private static bool Occludes(VoxelBase block) => block != null && VoxelLighting.BlocksLight(block);
         private static readonly ivec3[] neighbourOffsets = {
             new ivec3(1,0,0), new ivec3(-1,0,0), new ivec3(0,1,0),
             new ivec3(0,-1,0), new ivec3(0,0,1), new ivec3(0,0,-1)
@@ -183,6 +226,13 @@ namespace MiniCraft.Core.Game
                 if (!Temporary && previous != (value ?? VoxelBase.None))
                 {
                     Modified = true;
+                    var next = value ?? VoxelBase.None;
+                    int change = 0;
+                    if (VoxelLighting.Emission(previous.TypeId) != 0 && LightSources.Remove(vec)) change--;
+                    if (VoxelLighting.Emission(next.TypeId) != 0 && LightSources.Add(vec)) change++;
+                    if (LightingAttached && (change != 0 || VoxelLighting.Emission(previous.TypeId) != VoxelLighting.Emission(next.TypeId) ||
+                        VoxelLighting.BlocksLight(previous) != VoxelLighting.BlocksLight(next)))
+                        World.Lighting.ChunkChanged(this, change);
                     if (RenderBatch != null && RenderBatch.HasSurfaces)
                         foreach (var delta in neighbourOffsets)
                         {

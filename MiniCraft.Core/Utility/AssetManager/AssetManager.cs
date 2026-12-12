@@ -136,8 +136,10 @@ namespace MiniCraft.Core
                 new TexParameteri(TexParameter.PropertyName.TextureWrapS, (int)GL.GL_CLAMP_TO_BORDER),
                 new TexParameteri(TexParameter.PropertyName.TextureWrapT, (int)GL.GL_CLAMP_TO_BORDER),
                 new TexParameteri(TexParameter.PropertyName.TextureWrapR, (int)GL.GL_CLAMP_TO_BORDER),
-                new TexParameteri(TexParameter.PropertyName.TextureMinFilter, (int)GL.GL_LINEAR),
-                new TexParameteri(TexParameter.PropertyName.TextureMagFilter, (int)GL.GL_LINEAR));
+                new TexParameteri(TexParameter.PropertyName.TextureMinFilter,
+                    (int)(Path.GetDirectoryName(relativePath) == "Entity" ? GL.GL_NEAREST : GL.GL_LINEAR)),
+                new TexParameteri(TexParameter.PropertyName.TextureMagFilter,
+                    (int)(Path.GetDirectoryName(relativePath) == "Entity" ? GL.GL_NEAREST : GL.GL_LINEAR)));
             if (autoInit)
             {
                 texture.Initialize();

@@ -30,7 +30,7 @@
         {
             this.components = new System.ComponentModel.Container();
             this.timer1 = new System.Windows.Forms.Timer(this.components);
-            this.winGLCanvas1 = new CSharpGL.WinGLCanvas();
+            this.winGLCanvas1 = new GameplayCanvas();
             this.panel_inGame = new System.Windows.Forms.Panel();
             this.button_resume = new System.Windows.Forms.Button();
             this.button_saveAndExit = new System.Windows.Forms.Button();
@@ -278,7 +278,7 @@
 
         #endregion
         private System.Windows.Forms.Timer timer1;
-        private CSharpGL.WinGLCanvas winGLCanvas1;
+        private GameplayCanvas winGLCanvas1;
         private System.Windows.Forms.Panel panel_inGame;
         private System.Windows.Forms.Button button_saveAndExit;
         private System.Windows.Forms.Panel panel_mainMenu;

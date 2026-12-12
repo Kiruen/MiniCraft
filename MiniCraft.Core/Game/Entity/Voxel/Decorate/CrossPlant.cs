@@ -8,6 +8,20 @@ using System.Threading.Tasks;
 
 namespace MiniCraft.Core.Game
 {
+    public sealed class TorchBlock : CrossPlant
+    {
+        public TorchBlock() { ModelSize = new vec3(0.3f, 0.8f, 0.3f); }
+
+        protected override MRenderUnit InitRenderUnit()
+        {
+            var unit = base.InitRenderUnit();
+            var vertices = unit.Mesh.Vertices;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = new vec3(vertices[i].x * 0.42f, vertices[i].y * 0.85f - 0.12f, vertices[i].z * 0.42f);
+            return unit;
+        }
+    }
+
     public class CrossPlant : VoxelBase
     {
         public CrossPlant()

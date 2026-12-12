@@ -20,6 +20,7 @@ namespace MiniCraft.Core
         public string MethodName { get; set; }
 
         public object Obj { get; set; }
+        internal Game.Chunk TerrainChunk { get; set; }
 
         public MRenderEventArgs(ActionParams param, ICamera camera, bool enableRendering = true) 
             : base(param, camera)

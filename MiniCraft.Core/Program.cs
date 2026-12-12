@@ -51,7 +51,10 @@ namespace MiniCraft.Core
                     {
                         $"PASS {args[1]}: {form.SmokeFrames} world frames",
                         form.RenderSample,
+                        form.StressSample,
                         "PASS gameplay: collect, craft, place, reject invalid placement, doors, save and reload",
+                        "PASS movement: 30/60 Hz, diagonal speed, jump, landing, flight and wall sliding",
+                        "PASS lighting: skylight, 14/15-level emitters, attenuation, opaque blocking and removal",
                         $"PASS {Game.BuildingMaterial.Catalog.Count} catalog materials: textures, GPU meshes, inventory and save",
                         "PASS pointer capture rules: gameplay, menus, inactive window and smoke mode"
                     });

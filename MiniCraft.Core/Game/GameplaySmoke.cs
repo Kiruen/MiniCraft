@@ -5,6 +5,95 @@ namespace MiniCraft.Core.Game
 {
     internal static class GameplaySmoke
     {
+        internal static Chunk CreateLightFixture()
+        {
+            var world = GameState.currWorld;
+            var index = new ivec3(GameState.CurrChunkIndex.x, -16, GameState.CurrChunkIndex.z);
+            while (world.ChunkCache.ContainsKey(index))
+                index.y--;
+            var chunk = new Chunk(index, world);
+            for (int x = -6; x <= 6; x++)
+            for (int z = -6; z <= 5; z++)
+            {
+                chunk[x, 0, z] = AssetManager.GenVoxel(1);
+                chunk[x, 5, z] = AssetManager.GenVoxel(1);
+            }
+            for (int y = 1; y < 5; y++)
+            for (int x = -6; x <= 6; x++)
+                chunk[x, y, 5] = AssetManager.GenVoxel(1);
+            world.ChunkCache.Add(index, chunk);
+            GameState.player.WorldPosition = chunk.WorldPosition + new vec3(0.5f, 1.6f, -3.5f);
+            GameState.player.Physics.Velocity = new vec3(0);
+            GameState.MainCamera.Target = GameState.MainCamera.Position + new vec3(0, -0.12f, 1);
+            return chunk;
+        }
+
+        internal static void VerifyLighting(Chunk chunk)
+        {
+            var lighting = chunk.World.Lighting;
+            var lamp = VoxelLighting.Origin(chunk) + new ivec3(Constant.CHUNK_X_HALF_LEN - 1,
+                Constant.CHUNK_Y_HALF_LEN + 1, Constant.CHUNK_Z_HALF_LEN + 2);
+            Expect(lighting.GetBlockLevel(lamp) == 15, "lantern emits level 15");
+            Expect(lighting.GetBlockLevel(lamp + new ivec3(1, 0, 0)) == 14 &&
+                lighting.GetBlockLevel(lamp + new ivec3(2, 0, 0)) == 13, "light drops one level per cell");
+            Expect(lighting.GetBlockLevel(lamp + new ivec3(0, -1, 0)) == 0, "opaque blocks stop propagation");
+            Expect(lighting.GetSkyLevel(lamp) == 0 && lighting.GetSkyLevel(lamp + new ivec3(0, 600, 0)) == 15,
+                "underground skylight and open overhead light differ");
+            chunk[-1, 1, 2] = AssetManager.GenVoxel(VoxelLighting.Torch);
+            lighting.Refresh();
+            Expect(lighting.GetBlockLevel(lamp) == 14, "torch emits level 14");
+            chunk[-1, 1, 2] = VoxelBase.None;
+            lighting.Refresh();
+            Expect(lighting.GetBlockLevel(lamp + new ivec3(1, 0, 0)) == 0, "removing light clears illumination");
+        }
+
+        internal static void VerifyMovement(Chunk chunk)
+        {
+            var world = chunk.World;
+            var start = chunk.WorldPosition + new vec3(0.5f, 1.9005f, -3.5f);
+            var player = new Player(null) { WorldPosition = start };
+            var motor = player.Motor;
+            for (int i = 0; i < 60; i++)
+                motor.Advance(player, world, new vec3(1, 0, 0), false, false, false, false, 1f / 60);
+            float straight = (player.WorldPosition - start).length();
+            player = new Player(null) { WorldPosition = start };
+            motor = player.Motor;
+            for (int i = 0; i < 30; i++)
+                motor.Advance(player, world, new vec3(1, 0, 1), false, false, false, false, 1f / 30);
+            float diagonal = (player.WorldPosition - start).length();
+            Expect(straight > 3.8f && straight < 4.4f && Math.Abs(straight - diagonal) < 0.06f,
+                "walking distance agrees across 30/60 Hz and normalized diagonal input");
+
+            player.WorldPosition = start;
+            motor.ResetInput();
+            motor.PressJump(1);
+            for (int i = 0; i < 12; i++)
+                motor.Advance(player, world, new vec3(0), false, false, false, false, 1f / 60);
+            Expect(player.WorldPosition.y > start.y + 0.7f, "grounded jump rises");
+            for (int i = 0; i < 65; i++)
+                motor.Advance(player, world, new vec3(0), false, false, false, false, 1f / 60);
+            Expect(motor.Grounded && Math.Abs(player.WorldPosition.y - start.y) < 0.05f, "jump lands");
+
+            motor.PressJump(3);
+            motor.PressJump(3.2);
+            Expect(motor.Flying, "double tap toggles flight");
+            motor.Advance(player, world, new vec3(0), false, false, true, false, 0.1f);
+            float hoverY = player.WorldPosition.y;
+            Expect(hoverY > start.y + 0.4f, "flight ascends");
+            motor.Advance(player, world, new vec3(0), false, false, false, false, 0.1f);
+            Expect(Math.Abs(player.WorldPosition.y - hoverY) < 0.001f, "flight hovers without vertical input");
+            motor.Advance(player, world, new vec3(0), false, false, false, true, 0.1f);
+            Expect(player.WorldPosition.y < hoverY - 0.4f, "flight descends");
+            player.WorldPosition = chunk.WorldPosition + new vec3(-1f, 2.2f, 4.5f);
+            for (int i = 0; i < 16; i++)
+                motor.Advance(player, world, new vec3(1, 0, 1), false, false, false, false, 1f / 60);
+            Expect(player.WorldPosition.z < chunk.WorldPosition.z + 4.71f &&
+                player.WorldPosition.x > chunk.WorldPosition.x - 0.2f, "diagonal flight slides along a wall");
+            motor.PressJump(4);
+            motor.PressJump(4.2);
+            Expect(!motor.Flying, "second double tap exits flight");
+        }
+
         internal static void Verify(string mapPath)
         {
             var world = GameState.currWorld;
@@ -136,7 +225,9 @@ namespace MiniCraft.Core.Game
 
                 var cell = new ivec3(index % 8 - 4, 4, index / 8 - 4);
                 fixture[cell] = AssetManager.GenVoxel(material.Id);
-                Expect(fixture.SurfaceFor(material.Id).Quads > 0, "material uses the greedy surface path");
+                if (material.Id != VoxelLighting.Torch)
+                    Expect(fixture.SurfaceFor(material.Id).Quads > 0, "material uses the greedy surface path");
+                player.Bag.Find(material.Id).Count = 0;
                 player.Bag.TakeBuildingStack(material);
                 Expect(player.Bag.SelectedItem.BindingObjId == material.Id && player.Bag.SelectedItem.Count == 32,
                     "catalog loads the requested stack into the hotbar");

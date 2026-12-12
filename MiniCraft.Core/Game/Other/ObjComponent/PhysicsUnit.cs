@@ -17,7 +17,28 @@ namespace MiniCraft.Core.Game
         public vec3 Velocity;
 
         //物体的包围盒
-        public BoundingBox Wrapper;
+        private GameObject wrapperOwner;
+        private BoundingBox wrapper;
+
+        public BoundingBox Wrapper
+        {
+            get
+            {
+                if (wrapper == null && wrapperOwner != null)
+                {
+                    wrapper = new AABB(wrapperOwner);
+                    wrapperOwner = null;
+                }
+                return wrapper;
+            }
+            set
+            {
+                wrapper = value;
+                wrapperOwner = null;
+            }
+        }
+
+        internal void DeferWrapper(GameObject owner) => wrapperOwner = owner;
 
         /// 定义体素的物态
         public PhysicsStates State;

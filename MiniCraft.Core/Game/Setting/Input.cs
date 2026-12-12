@@ -92,6 +92,8 @@ namespace MiniCraft.Core.Game
         internal static void ReleaseGameplay()
         {
             GameplayEnabled = false;
+            lastMovementTick = 0;
+            GameState.player?.Motor.ResetInput();
             foreach (var state in keyStates.Values.Concat<InputState>(mouseButtonStates.Values))
             {
                 state.AutoLocked = state.UserLocked = state.Released = false;
@@ -177,6 +179,15 @@ namespace MiniCraft.Core.Game
         {
             if (!GameplayEnabled) return;
             var state = GetKeyState(e.KeyCode);
+            if (state.LastingTimeElapsed == 0 || state.Released)
+            {
+                if (e.KeyCode == GLKeys.Space)
+                    GameState.player.Motor.PressJump(System.Diagnostics.Stopwatch.GetTimestamp() /
+                        (double)System.Diagnostics.Stopwatch.Frequency);
+                else if (e.KeyCode == GLKeys.F)
+                    GameState.player.Motor.ToggleFlight();
+            }
+            state.Released = false;
             state.LastingTimeElapsed += 1;
             //state.PauseRemainingTime -= 1;
         }
@@ -185,7 +196,15 @@ namespace MiniCraft.Core.Game
         {
             if (!GameplayEnabled) return;
             //keyStates[e.KeyCode].LastingTime = 0;
-            GetKeyState(e.KeyCode).Released = true;
+            var state = GetKeyState(e.KeyCode);
+            if (e.KeyCode == GLKeys.Space || e.KeyCode == GLKeys.F || e.KeyCode == GLKeys.W ||
+                e.KeyCode == GLKeys.A || e.KeyCode == GLKeys.S || e.KeyCode == GLKeys.D ||
+                e.KeyCode == GLKeys.Q || e.KeyCode == GLKeys.Z || IsModifier(e.KeyCode))
+            {
+                state.LastingTimeElapsed = 0;
+                return;
+            }
+            state.Released = true;
         }
 
         //public static void KeyDown(string button)
@@ -263,32 +282,35 @@ namespace MiniCraft.Core.Game
             GetKeyState(GLKeys.R).TryHandleOnce(state => GameState.player.Bag.CraftSelected());
         }
 
+        private static long lastMovementTick;
+        private static bool Held(GLKeys key) => GetKeyState(key).LastingTimeElapsed > 0;
+
+        private static bool IsModifier(GLKeys key) =>
+            key == GLKeys.ShiftKey || key == GLKeys.LShiftKey || key == GLKeys.RShiftKey ||
+            key == GLKeys.ControlKey || key == GLKeys.LControlKey || key == GLKeys.RControlKey;
+
+        internal static void UpdateMovement()
+        {
+            if (!GameplayEnabled) return;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            float elapsed = lastMovementTick == 0 ? 0 :
+                (float)((now - lastMovementTick) / (double)System.Diagnostics.Stopwatch.Frequency);
+            lastMovementTick = now;
+            var forward = GameState.MainCamera.GetFront();
+            forward.y = 0;
+            forward = forward.normalize();
+            var right = forward.cross(new vec3(0, 1, 0));
+            int longitudinal = (Held(GLKeys.W) ? 1 : 0) - (Held(GLKeys.S) ? 1 : 0);
+            int lateral = (Held(GLKeys.D) ? 1 : 0) - (Held(GLKeys.A) ? 1 : 0);
+            bool shift = Held(GLKeys.ShiftKey) || Held(GLKeys.LShiftKey) || Held(GLKeys.RShiftKey);
+            bool control = Held(GLKeys.ControlKey) || Held(GLKeys.LControlKey) || Held(GLKeys.RControlKey);
+            GameState.player.Motor.Advance(GameState.player, GameState.currWorld,
+                forward * longitudinal + right * lateral, control && longitudinal > 0, shift,
+                Held(GLKeys.Space) || Held(GLKeys.Q), shift || Held(GLKeys.Z), elapsed);
+        }
+
         public static void TryHandleMovingButtons()
         {
-            var manipulater = GameState.manipulater;
-            GetKeyState("JUMP").TryHandle((state) =>
-            {
-                if (!state.UserLocked)
-                {
-                    PhysicsEngine.AddForce(GameState.player, new vec3(0, 1, 0));
-                    state.UserLocked = true;
-                }
-            });
-            GetKeyState("FLY").TryHandleOnce((state) =>
-            {
-                PhysicsEngine.GravityOn = !PhysicsEngine.GravityOn;
-                var bindingPhysics = GameState.player.Physics;
-                if(PhysicsEngine.GravityOn)
-                    bindingPhysics.Velocity = new vec3(0);
-                else
-                    bindingPhysics.Velocity = new vec3(1, 0, 1);
-            });
-            GetKeyState("FRONT").TryHandle((state) => manipulater.MoveCamera(Direction3D.Front));
-            GetKeyState("BACK").TryHandle((state) => manipulater.MoveCamera(Direction3D.Back));
-            GetKeyState("LEFT").TryHandle((state) => manipulater.MoveCamera(Direction3D.Left));
-            GetKeyState("RIGHT").TryHandle((state) => manipulater.MoveCamera(Direction3D.Right));
-            GetKeyState("UP").TryHandle((state) => manipulater.MoveCamera(Direction3D.Up));
-            GetKeyState("DOWN").TryHandle((state) => manipulater.MoveCamera(Direction3D.Down));
 
             GetKeyState(GLKeys.X).TryHandleOnce((state) =>
             {

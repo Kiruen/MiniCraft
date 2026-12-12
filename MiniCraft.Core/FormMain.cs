@@ -80,6 +80,11 @@ namespace MiniCraft.Core
                     compoundForm.Switch();
                     return true;
                 }
+                else if (keyData == Keys.F3)
+                {
+                    if ((msg.LParam.ToInt64() & (1L << 30)) == 0) showDebug = !showDebug;
+                    return true;
+                }
                 else if (keyData == Keys.E && !cmd_Text.Visible && !panel_inGame.Visible && !compoundForm.Visible)
                 {
                     catalogOpen = true;
@@ -103,9 +108,10 @@ namespace MiniCraft.Core
         private void WinGLCanvas1_AfterRenderingDraw(object sender, PaintEventArgs e)
         {
             if (!canRender) return;
+            if (pointerCaptured) GameplayCanvas.SuppressCursor();
             //helper.Text = ";
             //Text = $"{GameState.chunkInFrustumCount} {GameState.visibleVoxelCount}";
-            TextBoard.Draw(e.Graphics,
+            if (showDebug) TextBoard.Draw(e.Graphics,
                 $@"FPS: {Math.Round(winGLCanvas1.FPS, 2)}", //Timer:{winGLCanvas1.TimerTriggerInterval}",
                 $@"Choosing: {GameState.ChosingObj}",
                 $@"Pos: {GameState.currPosition} / Standing: { GameState.currChunk }",
@@ -137,11 +143,22 @@ namespace MiniCraft.Core
         }
 
         bool canRender = false;
+        private bool showDebug;
         private bool smokeTest;
         private string smokeMap;
         internal int SmokeFrames { get; private set; }
         internal string RenderSample { get; private set; }
+        internal string StressSample { get; private set; }
         private double sampledMilliseconds;
+        private readonly List<double> stressPaintMs = new List<double>(120);
+        private readonly List<double> stressIntervalMs = new List<double>(120);
+        private long lastStressFrame;
+        private vec3 stressStart;
+        private int initialBatches;
+        private int stressEdits;
+        private Chunk lightFixture;
+        private int lightFrame;
+        private double unlitBrightness;
         internal bool SmokePassed { get; private set; }
 
         internal void EnableSmokeTest(string mapPath)
@@ -160,6 +177,7 @@ namespace MiniCraft.Core
         {
             //不需要加锁！此Timer是单线程的！
             if (!canRender) return;
+            long drawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             Time.MainTimeLinePropel();
 
             ActionList list = GameState.actionList;
@@ -191,6 +209,7 @@ namespace MiniCraft.Core
                 {
                     RenderSample = $"Frame 30: {MRenderAction.Instances} terrain instances, {MRenderAction.Draws} terrain draws, {GameState.visibleVoxelCount} visible voxels. Mean render submission frames 6-30: {sampledMilliseconds / 25:F2} ms";
                     RenderSample += $". Surface faces {MRenderAction.SurfaceFaces} -> {MRenderAction.SurfaceQuads} quads";
+                    RenderSample += $". Renderer: {GL.Instance.GetString(GL.GL_RENDERER)}";
                     if (gpuSample != null)
                     {
                         RenderSample += $". GPU frame 20: {gpuSample.SampleCount()/1000000.0:F2} ms";
@@ -200,16 +219,90 @@ namespace MiniCraft.Core
                     SaveSmokeFrame();
                 }
             }
-            if (smokeTest && SmokeFrames >= 30 && !SmokePassed && !GameState.currWorld.ChunkCache.IsLoading)
+            if (smokeTest && SmokeFrames >= 30 && !SmokePassed)
+                AdvanceSmoke(drawStarted);
+        }
+
+        private void StartStress()
+        {
+            stressStart = GameState.player.WorldPosition;
+            initialBatches = GameState.currWorld.ChunkCache.LoadedBatches;
+            PhysicsEngine.GravityOn = false;
+            GameState.player.Physics.Velocity = new vec3(0);
+            lastStressFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+
+        private void AdvanceSmoke(long started)
+        {
+            var cache = GameState.currWorld.ChunkCache;
+            if (lastStressFrame == 0)
             {
+                StartStress();
+                return;
+            }
+            if (lightFixture == null)
+            {
+                int step = stressPaintMs.Count;
+                if (step < 120)
+                {
+                    stressPaintMs.Add(ToMilliseconds(System.Diagnostics.Stopwatch.GetTimestamp() - started));
+                    stressIntervalMs.Add(ToMilliseconds(started - lastStressFrame));
+                    lastStressFrame = started;
+                    var position = stressStart + new vec3(step * 0.58f, 0, 0);
+                    GameState.player.WorldPosition = position;
+                    GameState.MainCamera.Target = GameState.MainCamera.Position + new vec3(1, -0.15f, 0.4f);
+                    if (step % 6 == 0)
+                    {
+                        var edit = position + new vec3(0, -3, 2);
+                        var chunk = GameState.currWorld[edit];
+                        if (!chunk.Temporary)
+                        {
+                            var voxel = chunk[edit];
+                            if (voxel != VoxelBase.None && voxel is Block)
+                                voxel.OnDestroy(null, new MEventArgs());
+                            else
+                                chunk[edit] = AssetManager.GenVoxel(1);
+                            stressEdits++;
+                        }
+                    }
+                    return;
+                }
+                if (cache.IsLoading) return;
+                var batches = cache.LoadedBatches - initialBatches;
+                if (batches < 1 || stressEdits < 1)
+                    throw new InvalidOperationException("The stress route did not exercise streaming and edits.");
+                StressSample = $"Stress {stressPaintMs.Count} frames, {batches} streaming batches, {stressEdits} edits. " +
+                    $"GL callback P95 {Percentile95(stressPaintMs):F2} ms, max {stressPaintMs.Max():F2} ms. " +
+                    $"Frame interval P95 {Percentile95(stressIntervalMs):F2} ms, max {stressIntervalMs.Max():F2} ms.";
+                lightFixture = GameplaySmoke.CreateLightFixture();
+                return;
+            }
+
+            if (++lightFrame == 6)
+            {
+                unlitBrightness = SaveSmokeFrame("-dark");
+                lightFixture[-1, 1, 2] = AssetManager.GenVoxel(VoxelLighting.Lantern);
+            }
+            else if (lightFrame == 12)
+            {
+                double brightness = SaveSmokeFrame("-lit");
+                if (brightness < unlitBrightness + 8)
+                    throw new InvalidOperationException($"The test wall did not visibly brighten ({unlitBrightness:F1} -> {brightness:F1}).");
+                StressSample += $" Lamp GPU readback {unlitBrightness:F1} -> {brightness:F1} RGB mean.";
+                GameplaySmoke.VerifyLighting(lightFixture);
+                GameplaySmoke.VerifyMovement(lightFixture);
                 GameplaySmoke.Verify(smokeMap);
                 SmokePassed = true;
                 BeginInvoke(new Action(Close));
             }
         }
 
+        private static double ToMilliseconds(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        private static double Percentile95(List<double> samples) =>
+            samples.OrderBy(value => value).ElementAt((int)Math.Ceiling(samples.Count * 0.95) - 1);
+
         private Query gpuSample;
-        private void SaveSmokeFrame()
+        private double SaveSmokeFrame(string suffix = "")
         {
             int width = winGLCanvas1.ClientSize.Width;
             int height = winGLCanvas1.ClientSize.Height;
@@ -219,7 +312,16 @@ namespace MiniCraft.Core
                 try { GL.Instance.ReadPixels(0, 0, width, height, GL.GL_BGRA, GL.GL_UNSIGNED_BYTE, data.Scan0); }
                 finally { image.UnlockBits(data); }
                 image.RotateFlip(RotateFlipType.RotateNoneFlipY);
-                image.Save(Path.ChangeExtension(smokeMap, ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                image.Save(Path.ChangeExtension(smokeMap, null) + suffix + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                double total = 0;
+                for (int y = -3; y <= 3; y++)
+                for (int x = -3; x <= 3; x++)
+                {
+                    var pixel = image.GetPixel(width / 2 + x * Math.Min(18, width / 8),
+                        height / 2 + y * Math.Min(18, height / 8));
+                    total += (pixel.R + pixel.G + pixel.B) / 3.0;
+                }
+                return total / 49;
             }
         }
 
@@ -287,6 +389,18 @@ namespace MiniCraft.Core
 
         private bool pointerCaptured, catalogOpen;
 
+        protected override void WndProc(ref Message message)
+        {
+            // Child controls such as the hotbar can ask the parent for their cursor.
+            if (pointerCaptured && message.Msg == 0x0020 && (message.LParam.ToInt64() & 0xffff) == 1)
+            {
+                GameplayCanvas.SuppressCursor();
+                message.Result = new IntPtr(1);
+                return;
+            }
+            base.WndProc(ref message);
+        }
+
         internal static bool ShouldCapturePointer(bool playing, bool active, bool menuOpen, bool smoke) =>
             playing && active && !menuOpen && !smoke;
 
@@ -306,7 +420,6 @@ namespace MiniCraft.Core
             if (!pointerCaptured)
             {
                 GameState.manipulater.SyncLookAngles();
-                Cursor.Hide();
                 pointerCaptured = true;
             }
             Cursor.Clip = viewport;
@@ -314,6 +427,7 @@ namespace MiniCraft.Core
             Cursor.Position = center;
             Input.GameplayEnabled = true;
             winGLCanvas1.Focus();
+            winGLCanvas1.SetGameplayCursorHidden(true);
         }
 
         private void ReleasePointer()
@@ -323,7 +437,7 @@ namespace MiniCraft.Core
             GameState.manipulater.LookCenter = null;
             Input.ReleaseGameplay();
             Cursor.Clip = Rectangle.Empty;
-            Cursor.Show();
+            winGLCanvas1.SetGameplayCursorHidden(false);
         }
 
         private void button_saveAndExit_Click(object sender, EventArgs e)
@@ -358,7 +472,7 @@ namespace MiniCraft.Core
 
             //helper.Match(GameState.scene.RootNode);
             //helper.Match(GameState.scene.RootControl);
-            winGLCanvas1.TimerTriggerInterval = 40;
+            winGLCanvas1.TimerTriggerInterval = 16;
 
             canRender = true;
             bagUIBox.Visible = true;

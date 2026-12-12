@@ -68,6 +68,8 @@ namespace MiniCraft.Core.Game
             ShaderProgram program = method.Program;
             program.SetUniform(u_projectionMat, projection);
             program.SetUniform(u_viewMat, view);
+            if (arg.MethodName != RenderStrategy.SIMPLE)
+                VoxelLighting.SetUniforms(program, arg.TerrainChunk, TypeId);
 
             if (arg.MethodName == RenderStrategy.SIMPLE)
             {

@@ -7,7 +7,7 @@ namespace MiniCraft.Core.Game
 {
     internal sealed class BuildingMaterial
     {
-        private enum Pattern { Stone, Brick, Wood, Metal, Ceramic, Ore, Fabric }
+        private enum Pattern { Stone, Brick, Wood, Metal, Ceramic, Ore, Fabric, Torch, Lantern }
 
         internal static IReadOnlyList<BuildingMaterial> Catalog { get; } = Array.AsReadOnly(new[]
         {
@@ -67,6 +67,8 @@ namespace MiniCraft.Core.Game
             new BuildingMaterial(85, "织物", "洋紫织纹", 0x886d95, Pattern.Fabric),
             new BuildingMaterial(86, "织物", "海青织纹", 0x5a9291, Pattern.Fabric),
             new BuildingMaterial(87, "织物", "墨灰织纹", 0x67616b, Pattern.Fabric),
+            new BuildingMaterial(VoxelLighting.Torch, "照明", "火把", 0xffbc4d, Pattern.Torch),
+            new BuildingMaterial(VoxelLighting.Lantern, "照明", "琥珀灯", 0xffba57, Pattern.Lantern),
         });
 
         private static readonly Dictionary<string, BuildingMaterial> byTexture =
@@ -100,6 +102,24 @@ namespace MiniCraft.Core.Game
                 int tone;
                 switch (pattern)
                 {
+                    case Pattern.Torch:
+                        if (y < 5 || y > 27 || x < 12 || x > 19 ||
+                            (y > 14 && (x < 14 || x > 17))) continue;
+                        if (y > 14)
+                        {
+                            bitmap.SetPixel(x, y, Color.FromArgb(115 + noise, 70 + noise, 32));
+                            continue;
+                        }
+                        tone = x >= 14 && x <= 17 && y >= 9 ? 30 : -18 + noise;
+                        break;
+                    case Pattern.Lantern:
+                        if (x < 4 || x >= 28 || y < 4 || y >= 28 || x % 8 < 2)
+                        {
+                            bitmap.SetPixel(x, y, Color.FromArgb(62 + noise, 48 + noise, 38 + noise));
+                            continue;
+                        }
+                        tone = 20 - Math.Abs(y - 16) * 3 + noise;
+                        break;
                     case Pattern.Brick:
                         int joint = (x + (y / 8 % 2) * 8) % 16;
                         tone = joint == 0 || y % 8 == 0 ? -44 : joint == 1 || y % 8 == 1 ? 16 : noise;

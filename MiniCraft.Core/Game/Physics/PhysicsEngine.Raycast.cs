@@ -54,43 +54,54 @@ namespace MiniCraft.Core.Game
 
     public static partial class PhysicsEngine
     {
-        public static RaycastHit Raycast(WorldNode world, Ray ray, float testSpan= 0.25f)
+        public static RaycastHit Raycast(WorldNode world, Ray ray)
         {
-            var res = new RaycastHit() { Obj = VoxelBase.None };
-            
-            int maxCount = Math.Max((int)ray.MaxDistance, 16);
-            vec3 start = ray.Start, end = ray.End;
-            vec3 checkPoint = start;
-            GameObject last = null;
-            //vec3 dist = world[end][end].GlobalPosition - world[start][start].GlobalPosition;
-            for (int i = 0; i < maxCount; i++)
+            var cell = new ivec3((int)Math.Floor(ray.Start.x), (int)Math.Floor(ray.Start.y), (int)Math.Floor(ray.Start.z));
+            int sx = Math.Sign(ray.Direction.x), sy = Math.Sign(ray.Direction.y), sz = Math.Sign(ray.Direction.z);
+            float dx = Math.Abs(1 / ray.Direction.x), dy = Math.Abs(1 / ray.Direction.y), dz = Math.Abs(1 / ray.Direction.z);
+            float tx = NextBoundary(ray.Start.x, cell.x, sx, dx);
+            float ty = NextBoundary(ray.Start.y, cell.y, sy, dy);
+            float tz = NextBoundary(ray.Start.z, cell.z, sz, dz);
+            Direction3D face = Direction3D.Unknown;
+            float distance = 0;
+            while (distance <= ray.MaxDistance)
             {
-                checkPoint = ray.Extend(testSpan * i); // new vec3(0.5f);
-                var chunk = world[checkPoint];
-                //如果是空区块，则跳过
-                if (chunk.Temporary || !chunk.Visible)
-                    continue;
-                var obj = chunk[checkPoint];
-                //TODO:解决多线程环境下空区块单例被修改的问题
-                //TODO:应付紧急情况用的，之后要删掉！
-                //if (obj == null) return res;
-                //TODO:对任意包围盒都可以进行检测
-                //TODO:支持对非体素进行检测
-                if (last != obj)
+                var center = new vec3(cell.x + 0.5f, cell.y + 0.5f, cell.z + 0.5f);
+                var chunk = world[center];
+                if (!chunk.Temporary && chunk.Visible)
                 {
-                    if (obj.Visible && 
-                        IntersectAABB(ray, obj.Physics.Wrapper as AABB, 
-                        out res.Triangle, out res.HitPoint))
+                    var voxel = chunk[center];
+                    if (voxel != VoxelBase.None && voxel.Visible)
                     {
-                        res.Obj = obj;
-                        //TODO:
-                        res.Face = (Direction3D)(res.Triangle[0] / 4 + 1);
-                        return res;
+                        if (voxel is Block && face != Direction3D.Unknown)
+                            return new RaycastHit { Obj = voxel, Face = face, HitPoint = ray.Extend(distance) };
+                        if (IntersectAABB(ray, voxel.Physics.Wrapper as AABB, out var triangle, out var point)
+                            && (point - ray.Start).length() <= ray.MaxDistance)
+                            return new RaycastHit { Obj = voxel, Triangle = triangle, HitPoint = point,
+                                Face = (Direction3D)(triangle[0] / 4 + 1) };
                     }
                 }
-                last = obj;
+
+                if (tx <= ty && tx <= tz)
+                {
+                    distance = tx; tx += dx; cell.x += sx;
+                    face = sx > 0 ? Direction3D.Left : Direction3D.Right;
+                }
+                else if (ty <= tz)
+                {
+                    distance = ty; ty += dy; cell.y += sy;
+                    face = sy > 0 ? Direction3D.Down : Direction3D.Up;
+                }
+                else
+                {
+                    distance = tz; tz += dz; cell.z += sz;
+                    face = sz > 0 ? Direction3D.Back : Direction3D.Front;
+                }
             }
-            return res;
+            return new RaycastHit { Obj = VoxelBase.None };
         }
+
+        private static float NextBoundary(float start, int cell, int step, float reciprocal) =>
+            step == 0 ? float.PositiveInfinity : Math.Abs(cell + (step > 0 ? 1 : 0) - start) * reciprocal;
     }
 }

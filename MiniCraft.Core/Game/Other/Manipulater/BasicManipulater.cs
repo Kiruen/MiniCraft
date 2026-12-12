@@ -21,6 +21,7 @@ namespace MiniCraft.Core.Game
         private GLEventHandler<GLKeyPressEventArgs> keyPressEvent;
         private GLMouseButtons lastBindingMouseButtons;
         internal Point? LookCenter { get; set; }
+        internal bool UseRawMouse { get; set; }
         private char leftKey;
         private GLEventHandler<GLMouseEventArgs> mouseDownEvent;
         private bool mouseDownFlag = false;
@@ -323,20 +324,26 @@ namespace MiniCraft.Core.Game
 
         void IMouseHandler.canvas_MouseMove(object sender, GLMouseEventArgs e)
         {
-            if (!LookCenter.HasValue) return;
+            if (!LookCenter.HasValue || UseRawMouse) return;
             var center = LookCenter.Value;
             var position = Cursor.Position;
             if (position == center) return;
 
-            pitch = (pitch + (position.X - center.X) * Sensitivity * HorizontalRotationSpeed) % MathExt.TwoPI;
-            roll = MathExt.Clamp(roll + (center.Y - position.Y) * Sensitivity * VerticalRotationSpeed,
+            RotateView(position.X - center.X, position.Y - center.Y);
+            Cursor.Position = center;
+        }
+
+        internal void RotateView(int horizontal, int vertical)
+        {
+            if (!LookCenter.HasValue || (horizontal == 0 && vertical == 0)) return;
+            pitch = (pitch + horizontal * Sensitivity * HorizontalRotationSpeed) % MathExt.TwoPI;
+            roll = MathExt.Clamp(roll - vertical * Sensitivity * VerticalRotationSpeed,
                 -MathExt.HalfPI + 0.1f, MathExt.HalfPI - 0.1f);
             var front = new vec3(
                 (float)(Math.Cos(roll) * Math.Cos(pitch)),
                 (float)Math.Sin(roll),
                 (float)(Math.Cos(roll) * Math.Sin(pitch)));
             camera.Target = camera.Position + front;
-            Cursor.Position = center;
             if (canvas.RenderTrigger == RenderTrigger.Manual)
                 canvas.Repaint();
         }

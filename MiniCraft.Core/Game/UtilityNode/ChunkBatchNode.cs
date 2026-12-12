@@ -72,6 +72,17 @@ namespace MiniCraft.Core.Game
         private readonly Chunk owner;
         private readonly Dictionary<int, TerrainSurface> surfaces = new Dictionary<int, TerrainSurface>();
         private readonly HashSet<int> dirty = new HashSet<int>();
+        private static int remainingSurfaceBuilds;
+        private static int remainingLightUploads;
+        private static long preparationTicks;
+        private static readonly long PreparationBudget = System.Diagnostics.Stopwatch.Frequency * 3 / 1000;
+
+        internal static void BeginFrame()
+        {
+            remainingSurfaceBuilds = 4;
+            remainingLightUploads = 3;
+            preparationTicks = 0;
+        }
         internal bool HasSurfaces => surfaces.Count != 0;
         internal TerrainSurface SurfaceFor(int typeId)
         {
@@ -105,7 +116,17 @@ namespace MiniCraft.Core.Game
                 if (material == null) continue;
                 if (material.GetType() == typeof(Block) || material is SandBlock)
                 {
-                    SurfaceFor(material.TypeId).Draw(arg, material.TypeId);
+                    int id = material.TypeId;
+                    surfaces.TryGetValue(id, out var surface);
+                    if ((surface == null || dirty.Contains(id)) && remainingSurfaceBuilds > 0 &&
+                        preparationTicks < PreparationBudget)
+                    {
+                        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                        remainingSurfaceBuilds--;
+                        surface = SurfaceFor(id);
+                        preparationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                    }
+                    surface?.Draw(arg, id);
                     continue;
                 }
                 bool cacheable = material is Block && material.TransparentMode == TransparentMode.Opaque;
@@ -162,27 +183,58 @@ namespace MiniCraft.Core.Game
         }
 
 
+        internal void DrawPass(MRenderEventArgs arg, bool opaque)
+        {
+            if (opaque && groupsArray[(int)TransparentMode.Opaque].Count == 0) return;
+            if (!opaque && groupsArray[(int)TransparentMode.Transparent].Count == 0 &&
+                groupsArray[(int)TransparentMode.SemiTransparent].Count == 0) return;
+            if (owner.LightTextureDirty && remainingLightUploads > 0 &&
+                (remainingLightUploads == 3 || preparationTicks < PreparationBudget))
+            {
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                VoxelLighting.UploadForDrawing(owner);
+                remainingLightUploads--;
+                preparationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            }
+            if (owner.LightTexture == 0) return;
+            arg.TerrainChunk = owner;
+            VoxelLighting.Bind(owner);
+            if (opaque)
+                RenderGroups(groupsArray[(int)TransparentMode.Opaque], arg);
+            else
+            {
+                GLState.CullFace.On();
+                RenderGroups(groupsArray[(int)TransparentMode.Transparent], arg);
+                GLState.CullFace.Off();
+                RenderGroups(groupsArray[(int)TransparentMode.SemiTransparent], arg);
+            }
+            arg.TerrainChunk = null;
+        }
+
         public override RenderMethod RenderSelf(MRenderEventArgs arg, bool doRender = true)
         {
             GLState.CullFace.On();
-            RenderGroups(groupsArray[(int)TransparentMode.Opaque], arg);
-            //GLState.CullFace.Off();
+            DrawPass(arg, true);
+            BeginTransparency();
+            DrawPass(arg, false);
+            EndTransparency();
+            return null;
+        }
 
+        internal static void BeginTransparency()
+        {
             GLState.DepthMask.On();
-            var blending = GLState.Blending;
-            blending.SourceFactor = BlendSrcFactor.SrcAlpha;
-            blending.DestFactor = BlendDestFactor.OneMinusSrcAlpha;
+            GLState.Blending.SourceFactor = BlendSrcFactor.SrcAlpha;
+            GLState.Blending.DestFactor = BlendDestFactor.OneMinusSrcAlpha;
             GLState.Blending.On();
-
-            //GLState.CullFace.On();
-            RenderGroups(groupsArray[(int)TransparentMode.Transparent], arg);
             GLState.CullFace.Off();
+        }
 
-            RenderGroups(groupsArray[(int)TransparentMode.SemiTransparent], arg);
+        internal static void EndTransparency()
+        {
+            GLState.CullFace.Off();
             GLState.Blending.Off();
             GLState.DepthMask.Off();
-
-            return null;
         }
     }
 }

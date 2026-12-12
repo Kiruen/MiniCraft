@@ -63,7 +63,8 @@ namespace MiniCraft.Core
             {
                 if (IDToType.ContainsKey(material.Id))
                     throw new InvalidDataException("Duplicate building block ID " + material.Id);
-                Register(typeof(Block), material.Id, material.TextureName);
+                Register(material.Id == VoxelLighting.Torch ? typeof(TorchBlock) : typeof(Block),
+                    material.Id, material.TextureName);
             }
             Register(typeof(AirBlock), 0);
         }
@@ -109,7 +110,9 @@ namespace MiniCraft.Core
         /// <returns></returns>
         public static VoxelBase GenVoxel(int typeId)
         {
-            var voxel = typeId == 0 ? VoxelBase.None : Activator.CreateInstance(GetObjType(typeId)) as VoxelBase;
+            if (typeId == 0) return VoxelBase.None;
+            var type = GetObjType(typeId);
+            var voxel = type == typeof(Block) ? new Block() : (VoxelBase)Activator.CreateInstance(type);
             //voxel.Texture = GetTexture(@"stone");
             voxel.TypeId = typeId;
             if (typeId == 6 && voxel is VertiHalfDoor door)

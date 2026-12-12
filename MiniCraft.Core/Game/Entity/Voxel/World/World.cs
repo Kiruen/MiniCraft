@@ -159,6 +159,7 @@ namespace MiniCraft.Core.Game
         public WorldNode()
         {
             EnableRendering = RenderingFlags.Self;
+            Lighting = new VoxelLighting(this);
             ChunkCache = new ChunkCache(this);
             //if (!this.IsInitialized) { this.Initialize(); }
         }
@@ -251,37 +252,38 @@ namespace MiniCraft.Core.Game
         }
 
 
+        internal VoxelLighting Lighting { get; }
+
         public override RenderMethod RenderSelf(MRenderEventArgs arg, bool doRender = true)
         {
             //TODO: Frustum CULLING!!!去除看不到的chunk，只对看得到的chunk进行正常渲染(包括半透明处理等)
             var camera = arg.Camera as Camera;
             var frustum = camera.ExtractFrustum();
+            Lighting.Refresh();
+            ChunkCache.ReleaseUnloadedGpuResources();
+            ChunkBatchNode.BeginFrame();
+            var center = Utility.PosToChunkIndex(camera.Position);
 
             var toRender = ChunkStream
-                        .Where((c, i) => c.Visible)
-                        .Where(chunk => frustum.IsAABBInFrustum(chunk.Physics.Wrapper as AABB))
-                        .OrderByDescending(c =>
-                        (c.GlobalPosition - camera.position).length());
-            //.ToArray();
-            int count = 0;
-            var chosing = Chunk.None;
-            var pickRay = new Ray(camera.Position, camera.GetFront(), 128);
+                        .Where(c => c.Visible &&
+                            Math.Abs(c.Index.x - center.x) <= RENDER_CHUNK_X_RADIUS &&
+                            Math.Abs(c.Index.y - center.y) <= RENDER_CHUNK_Y_RADIUS &&
+                            Math.Abs(c.Index.z - center.z) <= RENDER_CHUNK_Z_RADIUS)
+                        .Where(chunk => frustum.IsCubeInFrustum(chunk.WorldPosition.ToVec4(), chunk.ModelSize / 2))
+                        .OrderBy(c => (c.WorldPosition - camera.Position).dot(c.WorldPosition - camera.Position))
+                        .ToArray();
+            GLState.CullFace.On();
             foreach (var chunk in toRender)
-            {
-                count++;
-                chunk.RenderSelf(arg);
-                if (PhysicsEngine.IntersectAABB(pickRay,
-                    chunk.Physics.Wrapper as AABB))
-                {
-                    chosing = chunk;
-                }
-            }
-            GameState.chunkInFrustumCount = count;
+                chunk.DrawPass(arg, true);
+            ChunkBatchNode.BeginTransparency();
+            for (int i = toRender.Length - 1; i >= 0; i--)
+                toRender[i].DrawPass(arg, false);
+            ChunkBatchNode.EndTransparency();
+            GameState.chunkInFrustumCount = toRender.Length;
             //设置当前光标指向的的chunk
-            GameState.chosingChunk = chosing;
+            GameState.chosingChunk = (GameState.ChosingObj as VoxelBase)?.Chunk ?? Chunk.None;
             //渲染选择边框
             //GameState.chosingChunk?.Physics.Wrapper.RenderSelf(arg);
-            GameState.ChosingObj?.Physics.Wrapper.RenderSelf(arg);
             //画一下体心
             if (GameState.ChosingObj != VoxelBase.None)
             {

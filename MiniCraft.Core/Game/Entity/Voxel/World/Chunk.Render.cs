@@ -15,8 +15,16 @@ namespace MiniCraft.Core.Game
         //区块批处理对象
         ChunkBatchNode RenderBatch;
         internal void InvalidateRenderBatch(int typeId) => RenderBatch?.Invalidate(typeId);
-        internal void ReleaseSurfaces() => RenderBatch?.ReleaseSurfaces();
+        internal void ReleaseSurfaces()
+        {
+            RenderBatch?.ReleaseSurfaces();
+            if (LightTexture == 0) return;
+            GL.Instance.DeleteTextures(1, new[] { LightTexture });
+            LightTexture = 0;
+            LightTextureDirty = true;
+        }
         internal TerrainSurface SurfaceFor(int typeId) => RenderBatch.SurfaceFor(typeId);
+        internal void DrawPass(MRenderEventArgs arg, bool opaque) => RenderBatch.DrawPass(arg, opaque);
         public override RenderMethod RenderSelf(MRenderEventArgs arg, bool doRender = true)
         {
             return RenderBatch.RenderSelf(arg, doRender);

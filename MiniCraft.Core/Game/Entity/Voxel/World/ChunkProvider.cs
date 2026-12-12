@@ -225,9 +225,9 @@ namespace MiniCraft.Core.Game
                     {
                         //y在0以下的部分填充石头
                         if(gpos.y < 0)
-                            AssetManager.GenVoxelAt(chunk, 1, rx, ry, rz);
+                            chunk[rx, ry, rz] = AssetManager.GenVoxel(1);
                         else
-                            AssetManager.GenVoxelAt(chunk, 12, rx, ry, rz);
+                            chunk[rx, ry, rz] = AssetManager.GenVoxel(12);
                         //到达该区块的最大高度，结束填充
                         if (ry >= CHUNK_Y_HALF_LEN - 1) break;
                     }
@@ -240,7 +240,7 @@ namespace MiniCraft.Core.Game
                         if (!isEmpty)
                         {
                             //铺草块
-                            AssetManager.GenVoxelAt(chunk, 3, rx, ry++, rz);
+                            chunk[rx, ry++, rz] = AssetManager.GenVoxel(3);
                             //铺花草
                             if (gpos.y++ >= 18 && ry < CHUNK_Y_HALF_LEN)
                             {
@@ -261,7 +261,9 @@ namespace MiniCraft.Core.Game
                 }
             }
             isTopPlantable &= !isEmpty;
-            return isTopPlantable ? DecorateChunk(chunk, heightBuffer, random) : chunk;
+            if (isTopPlantable) DecorateChunk(chunk, heightBuffer, random);
+            chunk.FinalizeGeneratedFaces();
+            return chunk;
         }
 
         public void GenPlant(Chunk chunk, int rx, int ry, int rz, Random random)

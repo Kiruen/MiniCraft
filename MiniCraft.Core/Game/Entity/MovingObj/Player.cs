@@ -40,6 +40,8 @@ namespace MiniCraft.Core.Game
         BasicManipulater bindingManipulater;
 
         public ItemContainer Bag = new ItemContainer();
+        internal PlayerMotor Motor { get; } = new PlayerMotor();
+        internal float EyeOffset { get; set; } = 0.8f;
         public GameObject arm;
 
         //public vec3 LastWorldPos;
@@ -53,14 +55,14 @@ namespace MiniCraft.Core.Game
                 base.WorldPosition = value;
                 //使用绑定的操纵器，控制摄像机到合适的位置
                 if(bindingManipulater != null)
-                    bindingManipulater.MoveCameraTo(WorldPosition + new vec3(0, 0.8f, 0));
+                    bindingManipulater.MoveCameraTo(WorldPosition + new vec3(0, EyeOffset, 0));
             }
         }
 
         public Player(BasicManipulater bindingManipulater)
         {
             this.bindingManipulater = bindingManipulater;
-            ModelSize = new vec3(0.5f, 2, 0.4f);
+            ModelSize = new vec3(0.6f, 1.8f, 0.6f);
             arm = new Block()
             {
                 Scale = new vec3(0.3f, 0.3f, 1.1f),

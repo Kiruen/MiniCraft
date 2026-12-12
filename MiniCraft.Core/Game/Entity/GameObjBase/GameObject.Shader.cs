@@ -77,12 +77,21 @@ void main(void) {{
 
         private const string TerrainLighting = @"
 in vec3 worldPosition;
+uniform bool hasVoxelLight;
+uniform vec3 lightOrigin;
+uniform sampler2D voxelLight;
+uniform float emission;
 vec3 terrainLight() {
     vec3 n = normalize(cross(dFdx(worldPosition), dFdy(worldPosition)));
-    float sky = 0.5 + 0.5 * n.y;
-    float sun = max(dot(n, normalize(vec3(0.45, 0.82, 0.34))), 0.0);
-    return mix(vec3(0.46, 0.43, 0.42), vec3(0.65, 0.71, 0.80), sky)
-        + vec3(0.52, 0.45, 0.34) * sun;
+    float face = abs(n.y) > 0.5 ? (n.y > 0 ? 1.0 : 0.52) : (abs(n.x) > 0.5 ? 0.66 : 0.82);
+    vec2 light = vec2(0, 1);
+    if (hasVoxelLight) {
+        ivec3 cell = clamp(ivec3(floor(worldPosition + n * 0.015 - lightOrigin)), ivec3(0), ivec3(17));
+        light = texelFetch(voxelLight, ivec2(cell.x + 18 * cell.z, cell.y), 0).rg;
+    }
+    float sky = face * pow(light.g, 1.4);
+    vec3 block = vec3(1.0, 0.76, 0.48) * pow(light.r, 1.35);
+    return max(vec3(emission), vec3(0.10) + 0.90 * max(vec3(sky), block));
 }";
 
         internal const string SurfaceVertex = @"#version 410 core
@@ -142,6 +151,7 @@ out vec4 outColor;
 
 void main(void) {{
     vec4 color = texture({ u_texture0 }, { u_passTexCoord });
+    if(color.a < 0.05) discard;
     if({ u_filter_on } && color.x == color.y && color.y == color.z)
     {{
         color = color * { u_main_color }; //(float(color.x) / 128.0)

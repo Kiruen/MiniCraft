@@ -52,7 +52,7 @@ namespace MiniCraft.Core.Game
             //初始化物理参数
             Physics = new MPhysicsUnit();
             if (genBoundingBox)
-                this.Physics.Wrapper = new AABB(this);
+                this.Physics.DeferWrapper(this);
 
             //初始化事件系统(无法延迟初始化！)
             this.InitEventHandlers();

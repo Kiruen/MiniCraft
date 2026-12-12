@@ -105,6 +105,7 @@ namespace MiniCraft.Core.Game
             if (vao == null) return;
             program.SetUniform("vp", arg.Camera.GetProjectionMatrix()*arg.Camera.GetViewMatrix());
             program.SetUniform("surfaceTexture", AssetManager.GetTexture(AssetManager.GetObjName(typeId)));
+            VoxelLighting.SetUniforms(program, arg.TerrainChunk, typeId);
             program.Bind();
             program.PushUniforms();
             vao.Bind();

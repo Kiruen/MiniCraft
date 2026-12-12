@@ -53,20 +53,26 @@ namespace MiniCraft.Core.Game
                 HandleFrameGameLogic();
         }
 
+        private long nextLoadCheck;
+
         private async void HandleLoadingWorkAsync()
         {
-            //var arg = new RenderEventArgs(param, scene.Camera);
             var world = GameState.currWorld;
-            ChunkCache.SamplePosition();
-            if (ChunkCache.IsUpdateRequested)
+            if (world.ChunkCache.IsLoading) return;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (now < nextLoadCheck) return;
+            nextLoadCheck = now + System.Diagnostics.Stopwatch.Frequency / 7;
+            int loadCount = await world.ChunkCache.Update(GameState.CurrChunkIndex, 8);
+            if (loadCount > 0)
             {
-                int loadCount = await world.ChunkCache.Update(GameState.CurrChunkIndex);
-                if(loadCount > 0)
+                var center = GameState.CurrChunkIndex;
+                world.ChunkCache.Clean(chunk =>
                 {
-                    //及时清理掉不用的区块，并立即释放内存
-                    world.ChunkCache.Clean(c => (c.Index - GameState.CurrChunkIndex).length() > RENDER_CHUNK_X_RADIUS * 2);
-
-                }
+                    var offset = chunk.Index - center;
+                    return Math.Abs(offset.x) > RENDER_CHUNK_X_RADIUS + 2 ||
+                           Math.Abs(offset.y) > RENDER_CHUNK_Y_RADIUS + 2 ||
+                           Math.Abs(offset.z) > RENDER_CHUNK_Z_RADIUS + 2;
+                });
             }
         }
 
@@ -80,7 +86,7 @@ namespace MiniCraft.Core.Game
             //GameState.player.Pitch = MathExt.RadianToAngle(GameState.manipulater.pitch);
             //拾取物体
             GameState.raycastResult = PhysicsEngine.Raycast(world, 
-                    new Ray(camera.Position, camera.GetFront(), 24));
+                    new Ray(camera.Position, camera.GetFront(), 6));
             //
             GameState.currChunk = world[GameState.player.WorldPosition];
             //按键处理
@@ -91,7 +97,7 @@ namespace MiniCraft.Core.Game
 
         private void HandlePhysics()
         {
-            PhysicsEngine.Work();
+            Input.UpdateMovement();
         }
 
         private void HandleFrameGameLogic()

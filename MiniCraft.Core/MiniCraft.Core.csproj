@@ -115,6 +115,11 @@
     </Compile>
     <Compile Include="Game\GameplaySmoke.cs" />
     <Compile Include="Game\UtilityNode\TerrainSurface.cs" />
+    <Compile Include="Game\UtilityNode\VoxelLighting.cs" />
+    <Compile Include="Game\Physics\PlayerMotor.cs" />
+    <Compile Include="GameplayCanvas.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Game\Item\ItemContainer.cs" />
     <Compile Include="Game\Other\IGameRenderable.cs" />
     <Compile Include="Game\Other\MBaseNode\MNodeBase.cs" />
